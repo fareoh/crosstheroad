@@ -1,0 +1,3597 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>第一視角：極限過馬路與荒謬樓梯 3D</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #050811;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+    color: #f8fafc;
+  }
+  #game-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* 頂部 HUD */
+  #hud {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    padding: 14px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .hud-panel {
+    background: rgba(15, 23, 42, 0.76);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 14px;
+    padding: 10px 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  #stage-badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #0284c7;
+    color: #fff;
+    margin-bottom: 6px;
+  }
+  #progress-text {
+    font-size: 15px;
+    font-weight: 700;
+    color: #f1f5f9;
+    margin-bottom: 6px;
+  }
+  .bar-bg {
+    width: 220px;
+    max-width: 48vw;
+    height: 9px;
+    background: rgba(30, 41, 59, 0.9);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+  }
+  #progress-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #38bdf8, #4ade80);
+    transition: width 0.12s linear;
+  }
+  #shark-warning-box {
+    margin-top: 8px;
+    display: none;
+  }
+  #shark-text {
+    font-size: 12px;
+    font-weight: 700;
+    color: #fca5a5;
+    margin-bottom: 4px;
+  }
+  #shark-fill {
+    width: 50%;
+    height: 100%;
+    background: linear-gradient(90deg, #ef4444, #f97316);
+  }
+  .hud-actions {
+    display: flex;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  .hud-btn {
+    background: rgba(15, 23, 42, 0.82);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: #f8fafc;
+    border-radius: 12px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+  }
+  .hud-btn:active {
+    transform: scale(0.95);
+  }
+
+  /* 中央提示橫幅 */
+  #banner {
+    position: fixed;
+    top: 86px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 16px;
+    padding: 12px 22px;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.28s ease, transform 0.28s ease;
+    z-index: 25;
+    max-width: 90vw;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+  #banner.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  #banner-title {
+    font-size: 17px;
+    font-weight: 800;
+    color: #38bdf8;
+    margin-bottom: 3px;
+  }
+  #banner-sub {
+    font-size: 13px;
+    color: #e2e8f0;
+  }
+
+  /* 準心 */
+  #crosshair {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 8px;
+    height: 8px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.65);
+    box-shadow: 0 0 6px rgba(56, 189, 248, 0.9);
+    pointer-events: none;
+    z-index: 15;
+    display: none;
+  }
+
+  /* 開始與結束彈窗 */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(15, 23, 42, 0.78), rgba(2, 6, 23, 0.94));
+    backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 40;
+    padding: 20px;
+  }
+  .modal {
+    width: 100%;
+    max-width: 520px;
+    background: rgba(15, 23, 42, 0.94);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 24px;
+    padding: 28px 24px;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+  }
+  .modal h1 {
+    font-size: 26px;
+    font-weight: 900;
+    background: linear-gradient(90deg, #38bdf8, #818cf8, #4ade80);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 10px;
+  }
+  .modal p.desc {
+    font-size: 14px;
+    line-height: 1.6;
+    color: #cbd5e1;
+    margin-bottom: 18px;
+  }
+  .diff-group {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 18px;
+  }
+  .diff-btn {
+    flex: 1;
+    padding: 12px 10px;
+    border-radius: 14px;
+    border: 2px solid rgba(148, 163, 184, 0.3);
+    background: rgba(30, 41, 59, 0.7);
+    color: #cbd5e1;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .diff-btn.active[data-diff="EASY"] {
+    border-color: #4ade80;
+    background: rgba(22, 101, 52, 0.55);
+    color: #ffffff;
+    box-shadow: 0 0 18px rgba(74, 222, 128, 0.35);
+  }
+  .diff-btn.active[data-diff="HARD"] {
+    border-color: #f87171;
+    background: rgba(153, 27, 27, 0.55);
+    color: #ffffff;
+    box-shadow: 0 0 18px rgba(248, 113, 113, 0.35);
+  }
+  .controls-box {
+    background: rgba(30, 41, 59, 0.65);
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: #94a3b8;
+    text-align: left;
+    margin-bottom: 20px;
+  }
+  .controls-box strong {
+    color: #e2e8f0;
+  }
+  .primary-btn {
+    width: 100%;
+    padding: 15px;
+    border: none;
+    border-radius: 16px;
+    background: linear-gradient(90deg, #0284c7, #2563eb);
+    color: #fff;
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    box-shadow: 0 10px 26px rgba(37, 99, 235, 0.45);
+    transition: transform 0.15s ease;
+  }
+  .primary-btn:active {
+    transform: scale(0.97);
+  }
+
+  /* 手機 / 平板虛擬觸控介面 */
+  #touch-controls {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 30;
+    display: none;
+  }
+  #joystick-zone {
+    position: absolute;
+    left: 22px;
+    bottom: 26px;
+    width: 132px;
+    height: 132px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.55);
+    border: 2px solid rgba(148, 163, 184, 0.35);
+    pointer-events: auto;
+  }
+  #joystick-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 54px;
+    height: 54px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #38bdf8, #0284c7);
+    box-shadow: 0 4px 14px rgba(2, 132, 199, 0.65);
+  }
+  #look-zone {
+    position: absolute;
+    top: 75px;
+    right: 0;
+    width: 56%;
+    height: calc(100% - 210px);
+    pointer-events: auto;
+  }
+  #action-buttons {
+    position: absolute;
+    right: 22px;
+    bottom: 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    pointer-events: auto;
+  }
+  .touch-action-btn {
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.38);
+    background: rgba(15, 23, 42, 0.72);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  }
+  .touch-action-btn.active {
+    background: rgba(2, 132, 199, 0.85);
+    border-color: #7dd3fc;
+    transform: scale(0.94);
+  }
+
+  /* 第五關專用左右單格大按鈕 */
+  #stage5-touch-pad {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: 28px;
+    display: none;
+    justify-content: space-between;
+    gap: 20px;
+    pointer-events: auto;
+  }
+  .step-lane-btn {
+    flex: 1;
+    height: 88px;
+    border-radius: 20px;
+    border: 2px solid rgba(248, 113, 113, 0.65);
+    background: rgba(15, 23, 42, 0.82);
+    color: #fff;
+    font-size: 20px;
+    font-weight: 900;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  }
+  .step-lane-btn:active {
+    background: rgba(220, 38, 38, 0.85);
+    transform: scale(0.96);
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+<div id="crosshair"></div>
+
+<div id="hud" style="display:none;">
+  <div class="hud-panel">
+    <div id="stage-badge">STAGE 1 / 5</div>
+    <div id="progress-text">過馬路進度：0 / 72 公尺</div>
+    <div class="bar-bg"><div id="progress-fill"></div></div>
+    <div id="shark-warning-box">
+      <div id="shark-text">🦈 大白鯊距離：16.0 公尺</div>
+      <div class="bar-bg"><div id="shark-fill"></div></div>
+    </div>
+  </div>
+  <div class="hud-actions">
+    <button class="hud-btn" id="btn-touch-toggle">📱 觸控鍵</button>
+    <button class="hud-btn" id="btn-mute">🔊 音效</button>
+    <button class="hud-btn" id="btn-restart">↻ 重來</button>
+  </div>
+</div>
+
+<div id="banner">
+  <div id="banner-title">提示標題</div>
+  <div id="banner-sub">提示副標題內容</div>
+</div>
+
+<!-- 手機 / 平板虛擬觸控區 -->
+<div id="touch-controls">
+  <div id="joystick-zone"><div id="joystick-knob"></div></div>
+  <div id="look-zone"></div>
+  <div id="action-buttons">
+    <button class="touch-action-btn" id="btn-jump">跳躍</button>
+    <button class="touch-action-btn" id="btn-sprint">衝刺</button>
+  </div>
+  <div id="stage5-touch-pad">
+    <button class="step-lane-btn" id="btn-step-left">◀ 往左一格</button>
+    <button class="step-lane-btn" id="btn-step-right">往右一格 ▶</button>
+  </div>
+</div>
+
+<!-- 開始畫面 -->
+<div class="overlay" id="start-overlay">
+  <div class="modal">
+    <h1>極限過馬路與荒謬樓梯 3D</h1>
+    <p class="desc">
+      橫越十二線道狂飆車陣與高壓電池陣 → 攀登十層樓躲避滾落雜物 → 高空巨型圓管自由落體跳進泳池 → 潛水躲避大白鯊與水柱並揭曉深海怪魚 → 魚腹躲避大章魚觸手飛向太空！
+    </p>
+    <div class="diff-group">
+      <button class="diff-btn active" data-diff="EASY">🌱 簡單模式</button>
+      <button class="diff-btn" data-diff="HARD">🔥 困難模式</button>
+    </div>
+    <div class="controls-box">
+      <strong>電腦操作：</strong>點擊畫面鎖定滑鼠轉向，<code>WASD</code> / 方向鍵移動，<code>Shift</code> 衝刺，<code>Space</code> 跳躍 / 減速 / 上浮。第五關按 <code>A</code> / <code>D</code> 單格左右閃避。<br />
+      <strong>手機 / 平板：</strong>支援多點觸控，左側虛擬搖桿移動、右側滑動轉向、右下角動作鍵（第五關切換為左右單格大按鈕）。
+    </div>
+    <button class="primary-btn" id="btn-start">開始生存挑戰</button>
+  </div>
+</div>
+
+<!-- 結束畫面 -->
+<div class="overlay" id="end-overlay" style="display:none;">
+  <div class="modal">
+    <h1 id="end-title">挑戰失敗</h1>
+    <p class="desc" id="end-reason">你被車撞飛了！</p>
+    <div class="controls-box" id="end-stats" style="text-align:center;"></div>
+    <button class="primary-btn" id="btn-play-again">再次挑戰</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================
+  // 1. Web Audio API 合成音效系統
+  // =========================================================
+  class SoundFX {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+    }
+    init() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
+    }
+    tone(freq, type, duration, vol = 0.15, slideFreq = null) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideFreq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideFreq), now + duration);
+      }
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+    playJump() { this.tone(240, 'sine', 0.18, 0.14, 520); }
+    playStep() { this.tone(110 + Math.random() * 35, 'triangle', 0.05, 0.05, 60); }
+    playAlert() { this.tone(880, 'square', 0.12, 0.1, 660); }
+    playZap() {
+      this.tone(160, 'sawtooth', 0.45, 0.25, 920);
+      this.tone(420, 'square', 0.4, 0.2, 80);
+    }
+    playSplash() {
+      this.tone(320, 'sine', 0.45, 0.22, 75);
+      this.tone(190, 'triangle', 0.55, 0.18, 55);
+    }
+    playRoar() {
+      this.tone(95, 'sawtooth', 0.95, 0.26, 42);
+      this.tone(130, 'triangle', 0.85, 0.2, 50);
+    }
+    playTentacle() { this.tone(180, 'sawtooth', 0.24, 0.18, 65); }
+    playWhoosh() { this.tone(280, 'sine', 0.65, 0.18, 860); }
+    playLose() {
+      this.tone(320, 'sawtooth', 0.22, 0.18, 220);
+      setTimeout(() => this.tone(210, 'sawtooth', 0.35, 0.18, 110), 180);
+    }
+    playWin() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+        setTimeout(() => this.tone(f, 'triangle', 0.35, 0.18, f * 1.02), idx * 120);
+      });
+    }
+  }
+  const sfx = new SoundFX();
+
+  // =========================================================
+  // 2. Three.js 畫布與場景初始化
+  // =========================================================
+  const canvas = document.getElementById('game-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = false;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1220);
+  scene.fog = new THREE.FogExp2(0x0b1220, 0.0085);
+
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.rotation.order = 'YXZ';
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // 全域基礎照明
+  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.95);
+  scene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+  dirLight.position.set(25, 55, 30);
+  scene.add(dirLight);
+
+  // 各關卡場景容器
+  const stage1Group = new THREE.Group();
+  const stage2Group = new THREE.Group();
+  const stage3Group = new THREE.Group();
+  const stage4Group = new THREE.Group();
+  const stage5Group = new THREE.Group();
+  const finaleGroup = new THREE.Group();
+  scene.add(stage1Group, stage2Group, stage3Group, stage4Group, stage5Group, finaleGroup);
+
+  function clearGroup(group) {
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      group.remove(child);
+    }
+  }
+
+  function hideAllStageGroups() {
+    stage1Group.visible = false;
+    stage2Group.visible = false;
+    stage3Group.visible = false;
+    stage4Group.visible = false;
+    stage5Group.visible = false;
+    finaleGroup.visible = false;
+  }
+
+  // 文字標示牌貼圖產生器
+  function createSignTexture(text, bgColor = '#0f172a', textColor = '#f8fafc', borderColor = '#38bdf8') {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 160;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
+    ctx.fillStyle = textColor;
+    ctx.font = 'bold 54px "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, c.width / 2, c.height / 2);
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  // =========================================================
+  // 3. 遊戲參數設定與全域狀態
+  // =========================================================
+  const DIFFICULTY_SETTINGS = {
+    EASY: {
+      label: '簡單模式',
+      roadSpeedMult: 0.9,
+      roadSpawnInterval: 0.42,
+      rogueChance: 0.16,
+      stairItemSpeed: 7.4,
+      stairSpawnInterval: 2.3,
+      maxStairObstacles: 2,
+      pipeFallSpeed: 24,
+      sharkSpeed: 10.6,
+      jetInterval: 1.85,
+      tentacleIdleTime: 0.24,      // 加快章魚攻擊頻率（待機縮短）
+      tentacleWarnTime: 0.72,      // 加快紅點預警節奏，同時保留充裕閃躲反應時間
+      tentacleStrikeTime: 0.24     // 加快觸手下砸收回速度
+    },
+    HARD: {
+      label: '困難模式',
+      roadSpeedMult: 1.25,
+      roadSpawnInterval: 0.26,
+      rogueChance: 0.28,
+      stairItemSpeed: 9.8,
+      stairSpawnInterval: 1.75,
+      maxStairObstacles: 2,
+      pipeFallSpeed: 31,
+      sharkSpeed: 12.8,
+      jetInterval: 1.25,
+      tentacleIdleTime: 0.18,      // 困難模式更高頻率攻擊
+      tentacleWarnTime: 0.56,      // 緊湊但仍可單/雙格閃避
+      tentacleStrikeTime: 0.20
+    }
+  };
+
+  // 第一關：十二線道馬路設定
+  const ROAD_CONFIG = {
+    laneZ: [32, 26, 20, 14, 8, 2, -4, -10, -16, -22, -28, -34],
+    startZ: 38,
+    roadStartZ: 36,
+    roadEndZ: -36,
+    length: 72,
+    halfWidth: 18.5
+  };
+
+  // 第二關：10 層樓迴轉樓梯設定
+  const STAIR_CONFIG = {
+    totalFloors: 10,
+    floorHeight: 3.6,
+    totalWidth: 9.0,
+    halfWidth: 4.5,
+    dividerHalfWidth: 0.45,
+    flightWidth: 4.05,
+    frontZ: 8.2,
+    backZ: -8.2,
+    stairStartZ: 5.0,
+    stairEndZ: -5.0,
+    stepsPerFlight: 16
+  };
+
+  // 第三關：巨型高空圓形管道設定
+  const PIPE_CONFIG = {
+    radius: 11.5,
+    topY: 210
+  };
+
+  // 第五關：巨魚腹中三定點設定
+  const BELLY_CONFIG = {
+    laneX: [-3.4, 0, 3.4],
+    totalWaves: 20
+  };
+
+  const gameState = {
+    phase: 'MENU',
+    difficulty: 'EASY',
+    elapsedTime: 0,
+    menuOrbitAngle: 0
+  };
+
+  const player = {
+    pos: new THREE.Vector3(0, 0, ROAD_CONFIG.startZ),
+    vel: new THREE.Vector3(0, 0, 0),
+    yaw: 0,
+    targetYaw: null,
+    pitch: 0,
+    eyeHeight: 1.72,
+    radius: 0.42,
+    onGround: true,
+    currentFloor: 1,
+    electrocutedTimer: 0,
+    inPipe: false,
+    splashed: false,
+    splashTimer: 0,
+    stepTimer: 0
+  };
+
+  // 實體動態陣列與狀態
+  let vehicles = [];
+  let roadBatteries = [];
+  let roadHazards = [];
+  let roadSpawnTimer = 0;
+  let roadHazardTimer = 0;
+
+  let stairObstacles = [];
+  let stairSpawnTimer = 0;
+  const stairSpawnBalancer = {
+    kindBag: [],
+    lastSideOuter: false
+  };
+
+  let pipeObstacles = [];
+  let splashParticles = [];
+  let splashRipples = [];
+
+  let sharkMesh = null;
+  let sharkDistance = 16;
+  let waterJets = [];
+  let jetSpawnTimer = 0;
+  let colossalFishMesh = null;
+  let revealTimer = 0;
+
+  const stage5State = {
+    lane: 1,
+    wavesCleared: 0,
+    waveTimer: 0,
+    currentWarnDuration: 0.72,
+    wavePhase: 'IDLE', // IDLE | WARN | STRIKE
+    activeLanes: [],
+    redDots: [],
+    tentacles: [],
+    spitTimer: 0
+  };
+
+  const finaleState = {
+    timer: 0,
+    cabinInterior: null,
+    spaceRig: null,
+    airliner: null,
+    spaceOctopus: null,
+    tentacleArms: [],
+    stars: null
+  };
+
+  // =========================================================
+  // 4. UI 與提示系統
+  // =========================================================
+  const hudEl = document.getElementById('hud');
+  const stageBadgeEl = document.getElementById('stage-badge');
+  const progressTextEl = document.getElementById('progress-text');
+  const progressFillEl = document.getElementById('progress-fill');
+  const sharkBoxEl = document.getElementById('shark-warning-box');
+  const sharkTextEl = document.getElementById('shark-text');
+  const sharkFillEl = document.getElementById('shark-fill');
+  const bannerEl = document.getElementById('banner');
+  const bannerTitleEl = document.getElementById('banner-title');
+  const bannerSubEl = document.getElementById('banner-sub');
+  const crosshairEl = document.getElementById('crosshair');
+  const startOverlayEl = document.getElementById('start-overlay');
+  const endOverlayEl = document.getElementById('end-overlay');
+  const touchControlsEl = document.getElementById('touch-controls');
+  const actionButtonsEl = document.getElementById('action-buttons');
+  const stage5TouchPadEl = document.getElementById('stage5-touch-pad');
+  const btnJumpEl = document.getElementById('btn-jump');
+  const btnSprintEl = document.getElementById('btn-sprint');
+
+  let bannerTimeout = null;
+  function showBanner(title, sub, theme = 'cyan') {
+    bannerTitleEl.textContent = title;
+    bannerSubEl.textContent = sub;
+    const colors = {
+      cyan: '#38bdf8',
+      amber: '#fbbf24',
+      red: '#f87171',
+      green: '#4ade80'
+    };
+    const c = colors[theme] || colors.cyan;
+    bannerTitleEl.style.color = c;
+    bannerEl.style.borderColor = c;
+    bannerEl.classList.add('show');
+    clearTimeout(bannerTimeout);
+    bannerTimeout = setTimeout(() => bannerEl.classList.remove('show'), 3200);
+  }
+
+  let forceTouchUI = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  function syncTouchUI() {
+    const activeGameplay = ['STAGE1', 'STAGE2', 'STAGE3', 'STAGE4', 'STAGE5'].includes(gameState.phase);
+    if (!forceTouchUI || !activeGameplay) {
+      touchControlsEl.style.display = 'none';
+      return;
+    }
+    touchControlsEl.style.display = 'block';
+    if (gameState.phase === 'STAGE5') {
+      document.getElementById('joystick-zone').style.display = 'none';
+      document.getElementById('look-zone').style.display = 'none';
+      actionButtonsEl.style.display = 'none';
+      stage5TouchPadEl.style.display = 'flex';
+    } else {
+      document.getElementById('joystick-zone').style.display = 'block';
+      document.getElementById('look-zone').style.display = 'block';
+      actionButtonsEl.style.display = 'flex';
+      stage5TouchPadEl.style.display = 'none';
+      if (gameState.phase === 'STAGE3') {
+        btnJumpEl.textContent = '減速';
+        btnSprintEl.textContent = '俯衝';
+      } else if (gameState.phase === 'STAGE4') {
+        btnJumpEl.textContent = '上浮';
+        btnSprintEl.textContent = '加速游';
+      } else {
+        btnJumpEl.textContent = '跳躍';
+        btnSprintEl.textContent = '衝刺';
+      }
+    }
+  }
+
+  document.querySelectorAll('.diff-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.diff-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      gameState.difficulty = btn.dataset.diff;
+    });
+  });
+
+  document.getElementById('btn-start').addEventListener('click', () => {
+    sfx.init();
+    startOverlayEl.style.display = 'none';
+    hudEl.style.display = 'flex';
+    crosshairEl.style.display = 'block';
+    enterStage1();
+  });
+
+  document.getElementById('btn-play-again').addEventListener('click', () => {
+    sfx.init();
+    endOverlayEl.style.display = 'none';
+    hudEl.style.display = 'flex';
+    crosshairEl.style.display = 'block';
+    enterStage1();
+  });
+
+  document.getElementById('btn-restart').addEventListener('click', () => {
+    sfx.init();
+    endOverlayEl.style.display = 'none';
+    hudEl.style.display = 'flex';
+    crosshairEl.style.display = 'block';
+    enterStage1();
+  });
+
+  document.getElementById('btn-mute').addEventListener('click', (e) => {
+    sfx.muted = !sfx.muted;
+    e.target.textContent = sfx.muted ? '🔇 靜音' : '🔊 音效';
+  });
+
+  document.getElementById('btn-touch-toggle').addEventListener('click', () => {
+    forceTouchUI = !forceTouchUI;
+    syncTouchUI();
+  });
+
+  function triggerGameOver(reason) {
+    if (gameState.phase === 'GAMEOVER' || gameState.phase === 'VICTORY') return;
+    gameState.phase = 'GAMEOVER';
+    clearAllInputs();
+    sfx.playLose();
+    if (document.pointerLockElement) document.exitPointerLock();
+    syncTouchUI();
+    hudEl.style.display = 'none';
+    crosshairEl.style.display = 'none';
+    document.getElementById('end-title').textContent = '💥 挑戰失敗';
+    document.getElementById('end-title').style.background = 'linear-gradient(90deg, #f87171, #fb923c)';
+    document.getElementById('end-title').style.webkitBackgroundClip = 'text';
+    document.getElementById('end-reason').textContent = reason;
+    document.getElementById('end-stats').textContent =
+      `難度：${DIFFICULTY_SETTINGS[gameState.difficulty].label} ｜ 存活時間：${gameState.elapsedTime.toFixed(1)} 秒`;
+    endOverlayEl.style.display = 'flex';
+  }
+
+  function triggerVictory() {
+    if (gameState.phase === 'VICTORY') return;
+    gameState.phase = 'VICTORY';
+    clearAllInputs();
+    sfx.playWin();
+    if (document.pointerLockElement) document.exitPointerLock();
+    syncTouchUI();
+    hudEl.style.display = 'none';
+    crosshairEl.style.display = 'none';
+    document.getElementById('end-title').textContent = '🚀 奇幻太空全破關！';
+    document.getElementById('end-title').style.background = 'linear-gradient(90deg, #38bdf8, #4ade80, #facc15)';
+    document.getElementById('end-title').style.webkitBackgroundClip = 'text';
+    document.getElementById('end-reason').textContent =
+      '你成功穿越馬路、爬上十樓、躍過高空圓管、逃離大白鯊並從怪魚腹中脫困，最後搭乘被太空巨章魚抱住的客機一起飛向宇宙！';
+    document.getElementById('end-stats').textContent =
+      `通關難度：${DIFFICULTY_SETTINGS[gameState.difficulty].label} ｜ 總通關時間：${gameState.elapsedTime.toFixed(1)} 秒`;
+    endOverlayEl.style.display = 'flex';
+  }
+
+  // =========================================================
+  // 5. 鍵盤、滑鼠與多點觸控控制
+  // =========================================================
+  const keys = {};
+  const touchInput = {
+    moveX: 0,
+    moveZ: 0,
+    sprint: false,
+    jump: false
+  };
+
+  function clearAllInputs() {
+    for (const k in keys) keys[k] = false;
+    touchInput.moveX = 0;
+    touchInput.moveZ = 0;
+    touchInput.sprint = false;
+    touchInput.jump = false;
+    btnJumpEl.classList.remove('active');
+    btnSprintEl.classList.remove('active');
+    const knob = document.getElementById('joystick-knob');
+    if (knob) knob.style.transform = 'translate(-50%, -50%)';
+  }
+
+  window.addEventListener('blur', clearAllInputs);
+
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (gameState.phase === 'STAGE5' && !e.repeat) {
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') stepStage5Lane(-1);
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') stepStage5Lane(1);
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+  });
+
+  canvas.addEventListener('click', () => {
+    sfx.init();
+    if (['STAGE1', 'STAGE2', 'STAGE3', 'STAGE4'].includes(gameState.phase) && !forceTouchUI) {
+      if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+        canvas.requestPointerLock();
+      }
+    }
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement === canvas) {
+      player.yaw -= e.movementX * 0.0022;
+      player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - e.movementY * 0.0022));
+    }
+  });
+
+  const joyZone = document.getElementById('joystick-zone');
+  const joyKnob = document.getElementById('joystick-knob');
+  let joyTouchId = null;
+
+  function updateJoystick(clientX, clientY) {
+    const rect = joyZone.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.4;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    touchInput.moveX = dx / maxR;
+    touchInput.moveZ = dy / maxR;
+  }
+
+  joyZone.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    sfx.init();
+    const t = e.changedTouches[0];
+    joyTouchId = t.identifier;
+    updateJoystick(t.clientX, t.clientY);
+  }, { passive: false });
+
+  joyZone.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === joyTouchId) {
+        updateJoystick(t.clientX, t.clientY);
+      }
+    }
+  }, { passive: false });
+
+  function resetJoystick(e) {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === joyTouchId) {
+        joyTouchId = null;
+        touchInput.moveX = 0;
+        touchInput.moveZ = 0;
+        joyKnob.style.transform = 'translate(-50%, -50%)';
+      }
+    }
+  }
+  joyZone.addEventListener('touchend', resetJoystick);
+  joyZone.addEventListener('touchcancel', resetJoystick);
+
+  const lookZone = document.getElementById('look-zone');
+  let lookTouchId = null;
+  let lastLookX = 0;
+  let lastLookY = 0;
+
+  lookZone.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    sfx.init();
+    if (lookTouchId === null) {
+      const t = e.changedTouches[0];
+      lookTouchId = t.identifier;
+      lastLookX = t.clientX;
+      lastLookY = t.clientY;
+    }
+  }, { passive: false });
+
+  lookZone.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === lookTouchId) {
+        const dx = t.clientX - lastLookX;
+        const dy = t.clientY - lastLookY;
+        lastLookX = t.clientX;
+        lastLookY = t.clientY;
+        player.yaw -= dx * 0.0052;
+        player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - dy * 0.0045));
+      }
+    }
+  }, { passive: false });
+
+  function resetLook(e) {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === lookTouchId) {
+        lookTouchId = null;
+      }
+    }
+  }
+  lookZone.addEventListener('touchend', resetLook);
+  lookZone.addEventListener('touchcancel', resetLook);
+
+  btnJumpEl.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    sfx.init();
+    touchInput.jump = true;
+    btnJumpEl.classList.add('active');
+  }, { passive: false });
+  btnJumpEl.addEventListener('touchend', () => {
+    touchInput.jump = false;
+    btnJumpEl.classList.remove('active');
+  });
+
+  btnSprintEl.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    sfx.init();
+    touchInput.sprint = true;
+    btnSprintEl.classList.add('active');
+  }, { passive: false });
+  btnSprintEl.addEventListener('touchend', () => {
+    touchInput.sprint = false;
+    btnSprintEl.classList.remove('active');
+  });
+
+  document.getElementById('btn-step-left').addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    sfx.init();
+    if (gameState.phase === 'STAGE5') stepStage5Lane(-1);
+  }, { passive: false });
+  document.getElementById('btn-step-left').addEventListener('mousedown', () => {
+    if (gameState.phase === 'STAGE5') stepStage5Lane(-1);
+  });
+
+  document.getElementById('btn-step-right').addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    sfx.init();
+    if (gameState.phase === 'STAGE5') stepStage5Lane(1);
+  }, { passive: false });
+  document.getElementById('btn-step-right').addEventListener('mousedown', () => {
+    if (gameState.phase === 'STAGE5') stepStage5Lane(1);
+  });
+
+  // =========================================================
+  // 6. 第一關：高精細車輛建模、十二線道加寬馬路與電池陷阱
+  // =========================================================
+  let vehicleMaterialsCache = null;
+
+  function getVehicleMaterials() {
+    if (vehicleMaterialsCache) return vehicleMaterialsCache;
+    vehicleMaterialsCache = {
+      tire: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85, metalness: 0.1 }),
+      alloy: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.88 }),
+      caliper: new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4, metalness: 0.5 }),
+      glass: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.08, metalness: 0.92 }),
+      chrome: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.15, metalness: 0.95 }),
+      bumper: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.25 }),
+      headlight: new THREE.MeshBasicMaterial({ color: 0xfef9c3 }),
+      beam: new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false
+      }),
+      taillight: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+      plateFront: new THREE.MeshBasicMaterial({
+        map: createSignTexture('TW-8899', '#f8fafc', '#0f172a', '#94a3b8')
+      }),
+      plateRogue: new THREE.MeshBasicMaterial({
+        map: createSignTexture('RUN-666', '#dc2626', '#fef08a', '#fca5a5')
+      }),
+      busRouteSign: new THREE.MeshBasicMaterial({
+        map: createSignTexture('101 跨海特快車', '#090d16', '#fbbf24', '#334155')
+      }),
+      taxiSign: new THREE.MeshBasicMaterial({
+        map: createSignTexture('TAXI 計程車', '#facc15', '#0f172a', '#ca8a04')
+      })
+    };
+    return vehicleMaterialsCache;
+  }
+
+  function createDetailedWheel(radius, width, mats) {
+    const pivot = new THREE.Group();
+
+    const tire = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, width, 24),
+      mats.tire
+    );
+    tire.rotation.x = Math.PI / 2;
+    pivot.add(tire);
+
+    const rim = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.64, radius * 0.64, width + 0.015, 20),
+      mats.alloy
+    );
+    rim.rotation.x = Math.PI / 2;
+    pivot.add(rim);
+
+    for (let s = 0; s < 5; s++) {
+      const spoke = new THREE.Mesh(
+        new THREE.BoxGeometry(radius * 1.15, radius * 0.14, width + 0.025),
+        mats.bumper
+      );
+      spoke.rotation.z = (s / 5) * Math.PI;
+      pivot.add(spoke);
+    }
+
+    const hubCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.2, radius * 0.2, width + 0.035, 12),
+      mats.chrome
+    );
+    hubCap.rotation.x = Math.PI / 2;
+    pivot.add(hubCap);
+
+    const caliper = new THREE.Mesh(
+      new THREE.BoxGeometry(radius * 0.28, radius * 0.34, width + 0.02),
+      mats.caliper
+    );
+    caliper.position.set(radius * 0.32, radius * 0.22, 0);
+    pivot.add(caliper);
+
+    return { pivot, radius };
+  }
+
+  function createDetailedVehicleMesh(isRogue) {
+    const mats = getVehicleMaterials();
+    const group = new THREE.Group();
+    const wheels = [];
+
+    const roll = Math.random();
+    let vehicleType = 'SEDAN';
+    if (isRogue) {
+      vehicleType = 'ROGUE';
+    } else if (roll < 0.2) {
+      vehicleType = 'BUS';
+    } else if (roll < 0.36) {
+      vehicleType = 'TRUCK';
+    } else if (roll < 0.54) {
+      vehicleType = 'TAXI';
+    }
+
+    let length = 4.6;
+    let width = 2.05;
+
+    if (vehicleType === 'BUS') {
+      length = 9.4;
+      width = 2.55;
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: Math.random() < 0.5 ? 0x0284c7 : 0x059669,
+        roughness: 0.35,
+        metalness: 0.45
+      });
+      const upperMat = new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        roughness: 0.3,
+        metalness: 0.3
+      });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(length + 0.1, 0.35, width + 0.04), mats.bumper);
+      chassis.position.y = 0.52;
+      group.add(chassis);
+
+      const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(length, 1.15, width), bodyMat);
+      lowerBody.position.y = 1.25;
+      group.add(lowerBody);
+
+      const upperBody = new THREE.Mesh(new THREE.BoxGeometry(length - 0.08, 1.45, width - 0.04), upperMat);
+      upperBody.position.y = 2.52;
+      group.add(upperBody);
+
+      const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.35, width - 0.24), mats.glass);
+      frontGlass.position.set(length / 2 - 0.02, 2.35, 0);
+      frontGlass.rotation.z = -0.06;
+      group.add(frontGlass);
+
+      const routeBoard = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 0.34), mats.busRouteSign);
+      routeBoard.rotation.y = Math.PI / 2;
+      routeBoard.position.set(length / 2 + 0.02, 3.08, 0);
+      group.add(routeBoard);
+
+      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(length - 0.9, 1.02, width + 0.02), mats.glass);
+      sideGlass.position.set(-0.1, 2.48, 0);
+      group.add(sideGlass);
+
+      for (let px = -length / 2 + 0.8; px <= length / 2 - 0.9; px += 1.45) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.06, width + 0.05), upperMat);
+        pillar.position.set(px, 2.48, 0);
+        group.add(pillar);
+      }
+
+      [-2.1, 1.8].forEach((ax) => {
+        const acUnit = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.28, 1.45), mats.chrome);
+        acUnit.position.set(ax, 3.38, 0);
+        group.add(acUnit);
+      });
+
+      [-width * 0.36, width * 0.36].forEach((lz) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.24, 0.38), mats.headlight);
+        hl.position.set(length / 2 + 0.03, 0.92, lz);
+        group.add(hl);
+
+        const beam = new THREE.Mesh(new THREE.ConeGeometry(0.75, 4.2, 12, 1, true), mats.beam);
+        beam.rotation.z = -Math.PI / 2;
+        beam.position.set(length / 2 + 2.1, 0.85, lz);
+        group.add(beam);
+
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.32, 0.32), mats.taillight);
+        tl.position.set(-length / 2 - 0.03, 1.05, lz);
+        group.add(tl);
+
+        const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.45, 0.14), mats.bumper);
+        mirror.position.set(length / 2 + 0.18, 2.45, lz > 0 ? width / 2 + 0.16 : -width / 2 - 0.16);
+        group.add(mirror);
+      });
+
+      [3.1, -2.3, -3.55].forEach((wx) => {
+        [-width / 2 - 0.02, width / 2 + 0.02].forEach((wz) => {
+          const w = createDetailedWheel(0.54, 0.34, mats);
+          w.pivot.position.set(wx, 0.54, wz);
+          group.add(w.pivot);
+          wheels.push(w);
+        });
+      });
+    } else if (vehicleType === 'TRUCK') {
+      length = 6.8;
+      width = 2.35;
+      const cabMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.4 });
+      const boxMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5, metalness: 0.45 });
+      const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(length, 0.32, width - 0.25), mats.bumper);
+      chassis.position.y = 0.62;
+      group.add(chassis);
+
+      const cargoBox = new THREE.Mesh(new THREE.BoxGeometry(4.5, 2.25, width), boxMat);
+      cargoBox.position.set(-1.05, 1.9, 0);
+      group.add(cargoBox);
+
+      const hazardStripe = new THREE.Mesh(new THREE.BoxGeometry(4.54, 0.16, width + 0.04), stripeMat);
+      hazardStripe.position.set(-1.05, 0.92, 0);
+      group.add(hazardStripe);
+
+      for (let rx = -3.0; rx <= 0.9; rx += 0.65) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.1, width + 0.04), mats.chrome);
+        rib.position.set(rx, 1.92, 0);
+        group.add(rib);
+      }
+
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.95, 1.85, width - 0.08), cabMat);
+      cab.position.set(2.3, 1.65, 0);
+      group.add(cab);
+
+      const deflector = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.55, width - 0.16), cabMat);
+      deflector.position.set(2.05, 2.8, 0);
+      deflector.rotation.z = -0.28;
+      group.add(deflector);
+
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.88, width - 0.28), mats.glass);
+      windshield.position.set(3.26, 2.02, 0);
+      windshield.rotation.z = -0.14;
+      group.add(windshield);
+
+      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, width - 0.02), mats.glass);
+      sideWin.position.set(2.45, 2.02, 0);
+      group.add(sideWin);
+
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, width - 0.55), mats.bumper);
+      grille.position.set(3.31, 1.15, 0);
+      group.add(grille);
+
+      [-width * 0.36, width * 0.36].forEach((lz) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.34), mats.headlight);
+        hl.position.set(3.32, 0.88, lz);
+        group.add(hl);
+
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.24, 0.34), mats.taillight);
+        tl.position.set(-3.32, 0.85, lz);
+        group.add(tl);
+
+        const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.12), mats.bumper);
+        mirror.position.set(3.15, 2.05, lz > 0 ? width / 2 + 0.15 : -width / 2 - 0.15);
+        group.add(mirror);
+      });
+
+      [2.25, -2.1].forEach((wx) => {
+        [-width / 2 - 0.02, width / 2 + 0.02].forEach((wz) => {
+          const w = createDetailedWheel(0.48, 0.3, mats);
+          w.pivot.position.set(wx, 0.48, wz);
+          group.add(w.pivot);
+          wheels.push(w);
+        });
+      });
+    } else {
+      length = vehicleType === 'ROGUE' ? 4.85 : 4.65;
+      width = vehicleType === 'ROGUE' ? 2.12 : 2.02;
+
+      const sedanPalette = [0x2563eb, 0xf8fafc, 0x475569, 0x0d9488, 0x7c3aed, 0xdc2626];
+      const paintColor = vehicleType === 'ROGUE'
+        ? 0xdc2626
+        : (vehicleType === 'TAXI' ? 0xfacc15 : sedanPalette[Math.floor(Math.random() * sedanPalette.length)]);
+
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: paintColor,
+        roughness: vehicleType === 'ROGUE' ? 0.2 : 0.28,
+        metalness: vehicleType === 'ROGUE' ? 0.78 : 0.62
+      });
+
+      const bodyHeight = vehicleType === 'ROGUE' ? 0.62 : 0.72;
+      const cabinHeight = vehicleType === 'ROGUE' ? 0.56 : 0.68;
+
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(length + 0.14, 0.22, width + 0.06), mats.bumper);
+      skirt.position.y = 0.42;
+      group.add(skirt);
+
+      const mainBody = new THREE.Mesh(new THREE.BoxGeometry(length, bodyHeight, width), bodyMat);
+      mainBody.position.y = 0.46 + bodyHeight / 2;
+      group.add(mainBody);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(length * 0.52, cabinHeight, width - 0.26), bodyMat);
+      cabin.position.set(-0.22, 0.46 + bodyHeight + cabinHeight / 2 - 0.03, 0);
+      group.add(cabin);
+
+      const frontWindshield = new THREE.Mesh(
+        new THREE.PlaneGeometry(width - 0.34, cabinHeight * 1.25),
+        mats.glass
+      );
+      frontWindshield.rotation.y = Math.PI / 2;
+      frontWindshield.rotation.x = -0.58;
+      frontWindshield.position.set(length * 0.26 - 0.18, 0.46 + bodyHeight + cabinHeight * 0.48, 0);
+      group.add(frontWindshield);
+
+      const rearWindshield = new THREE.Mesh(
+        new THREE.PlaneGeometry(width - 0.36, cabinHeight * 1.18),
+        mats.glass
+      );
+      rearWindshield.rotation.y = -Math.PI / 2;
+      rearWindshield.rotation.x = -0.54;
+      rearWindshield.position.set(-length * 0.26 - 0.24, 0.46 + bodyHeight + cabinHeight * 0.48, 0);
+      group.add(rearWindshield);
+
+      const sideWindows = new THREE.Mesh(
+        new THREE.BoxGeometry(length * 0.46, cabinHeight * 0.78, width - 0.22),
+        mats.glass
+      );
+      sideWindows.position.set(-0.22, 0.46 + bodyHeight + cabinHeight * 0.48, 0);
+      group.add(sideWindows);
+
+      const bPillar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, cabinHeight * 0.84, width - 0.2),
+        bodyMat
+      );
+      bPillar.position.set(-0.22, 0.46 + bodyHeight + cabinHeight * 0.48, 0);
+      group.add(bPillar);
+
+      const grille = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.3, width * 0.56),
+        vehicleType === 'ROGUE' ? mats.bumper : mats.chrome
+      );
+      grille.position.set(length / 2 + 0.02, 0.68, 0);
+      group.add(grille);
+
+      const frontPlate = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.52, 0.16),
+        vehicleType === 'ROGUE' ? mats.plateRogue : mats.plateFront
+      );
+      frontPlate.rotation.y = Math.PI / 2;
+      frontPlate.position.set(length / 2 + 0.08, 0.48, 0);
+      group.add(frontPlate);
+
+      const rearPlate = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.52, 0.16),
+        vehicleType === 'ROGUE' ? mats.plateRogue : mats.plateFront
+      );
+      rearPlate.rotation.y = -Math.PI / 2;
+      rearPlate.position.set(-length / 2 - 0.08, 0.52, 0);
+      group.add(rearPlate);
+
+      [-width * 0.36, width * 0.36].forEach((lz) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.36), mats.headlight);
+        hl.position.set(length / 2 + 0.02, 0.76, lz);
+        group.add(hl);
+
+        const beam = new THREE.Mesh(new THREE.ConeGeometry(0.62, 3.6, 12, 1, true), mats.beam);
+        beam.rotation.z = -Math.PI / 2;
+        beam.position.set(length / 2 + 1.8, 0.72, lz);
+        group.add(beam);
+
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.4), mats.taillight);
+        tl.position.set(-length / 2 - 0.02, 0.82, lz);
+        group.add(tl);
+
+        const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.24), bodyMat);
+        mirror.position.set(0.45, 0.46 + bodyHeight + 0.06, lz > 0 ? width / 2 + 0.1 : -width / 2 - 0.1);
+        group.add(mirror);
+
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.06), mats.chrome);
+        handle.position.set(-0.05, 0.46 + bodyHeight * 0.68, lz > 0 ? width / 2 + 0.02 : -width / 2 - 0.02);
+        group.add(handle);
+      });
+
+      if (vehicleType === 'TAXI') {
+        const roofLight = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.85), mats.taxiSign);
+        roofLight.position.set(-0.18, 0.46 + bodyHeight + cabinHeight + 0.08, 0);
+        group.add(roofLight);
+      } else if (vehicleType === 'ROGUE') {
+        [-0.24, 0.24].forEach((sz) => {
+          const stripe = new THREE.Mesh(
+            new THREE.BoxGeometry(length * 0.96, 0.02, 0.16),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a })
+          );
+          stripe.position.set(0, 0.46 + bodyHeight + 0.01, sz);
+          group.add(stripe);
+
+          const exhaust = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.08, 0.08, 0.24, 12),
+            mats.chrome
+          );
+          exhaust.rotation.z = Math.PI / 2;
+          exhaust.position.set(-length / 2 - 0.06, 0.36, sz * 1.8);
+          group.add(exhaust);
+        });
+
+        const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, width + 0.16), mats.bumper);
+        wingBlade.position.set(-length / 2 + 0.22, 0.46 + bodyHeight + 0.44, 0);
+        wingBlade.rotation.z = 0.14;
+        group.add(wingBlade);
+
+        [-width * 0.35, width * 0.35].forEach((wz) => {
+          const strut = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.05), mats.bumper);
+          strut.position.set(-length / 2 + 0.22, 0.46 + bodyHeight + 0.22, wz);
+          group.add(strut);
+        });
+
+        const underglow = new THREE.Mesh(
+          new THREE.PlaneGeometry(length * 0.92, width * 0.95),
+          new THREE.MeshBasicMaterial({
+            color: 0xff1e1e,
+            transparent: true,
+            opacity: 0.45,
+            depthWrite: false
+          })
+        );
+        underglow.rotation.x = -Math.PI / 2;
+        underglow.position.y = 0.04;
+        group.add(underglow);
+      }
+
+      const wheelRadius = vehicleType === 'ROGUE' ? 0.39 : 0.41;
+      [length * 0.31, -length * 0.31].forEach((wx) => {
+        [-width / 2 - 0.01, width / 2 + 0.01].forEach((wz) => {
+          const w = createDetailedWheel(wheelRadius, 0.26, mats);
+          w.pivot.position.set(wx, wheelRadius, wz);
+          group.add(w.pivot);
+          wheels.push(w);
+        });
+      });
+    }
+
+    return { group, length, width, wheels, vehicleType };
+  }
+
+  function createBatteryMesh() {
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.45, 1.05, 16),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.45, roughness: 0.3 })
+    );
+    body.position.y = 0.55;
+    group.add(body);
+
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.22, 0.22, 12),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.6 })
+    );
+    cap.position.y = 1.15;
+    group.add(cap);
+
+    const auraRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.65, 1.15, 24),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+    );
+    auraRing.rotation.x = -Math.PI / 2;
+    auraRing.position.y = 0.04;
+    group.add(auraRing);
+
+    return { group, auraRing };
+  }
+
+  function spawnVehicle(laneIndex, initialX = null, isRogue = false) {
+    const z = ROAD_CONFIG.laneZ[laneIndex];
+    const dir = laneIndex % 2 === 0 ? 1 : -1;
+    const startX = initialX !== null ? initialX : (dir > 0 ? -46 : 46);
+
+    if (initialX === null) {
+      for (let i = 0; i < vehicles.length; i++) {
+        if (vehicles[i].z === z && Math.abs(vehicles[i].x - startX) < vehicles[i].halfLen + 7.5) {
+          return false;
+        }
+      }
+    }
+
+    const built = createDetailedVehicleMesh(isRogue);
+    const group = built.group;
+    if (dir < 0) group.rotation.y = Math.PI;
+
+    const baseSpeed = isRogue
+      ? (24 + Math.random() * 8)
+      : (built.vehicleType === 'BUS' || built.vehicleType === 'TRUCK'
+          ? (8.5 + Math.random() * 3.5)
+          : (11.5 + Math.random() * 5.5));
+    const speed = baseSpeed * DIFFICULTY_SETTINGS[gameState.difficulty].roadSpeedMult;
+
+    group.position.set(startX, 0, z);
+    stage1Group.add(group);
+
+    vehicles.push({
+      mesh: group,
+      x: startX,
+      z,
+      speed,
+      dir,
+      halfLen: built.length / 2,
+      halfWidth: built.width / 2,
+      isRogue,
+      wheels: built.wheels
+    });
+    return true;
+  }
+
+  function spawnFallingHazard() {
+    const targetX = Math.max(-16.5, Math.min(16.5, player.pos.x + (Math.random() - 0.5) * 12));
+    const targetZ = Math.max(ROAD_CONFIG.roadEndZ + 2, Math.min(ROAD_CONFIG.roadStartZ - 2, player.pos.z - 3 + (Math.random() - 0.5) * 10));
+
+    const warn = new THREE.Mesh(
+      new THREE.RingGeometry(0.4, 1.65, 24),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.78 })
+    );
+    warn.rotation.x = -Math.PI / 2;
+    warn.position.set(targetX, 0.05, targetZ);
+    stage1Group.add(warn);
+
+    const obj = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 1.2, 1.4),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.6 })
+    );
+    obj.position.set(targetX, 26, targetZ);
+    stage1Group.add(obj);
+
+    roadHazards.push({ mesh: obj, warn, x: targetX, z: targetZ, y: 26, vy: 22 });
+  }
+
+  function buildStage1Scene() {
+    clearGroup(stage1Group);
+    vehicles = [];
+    roadBatteries = [];
+    roadHazards = [];
+
+    const roadMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(96, 94),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 })
+    );
+    roadMesh.rotation.x = -Math.PI / 2;
+    stage1Group.add(roadMesh);
+
+    const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 });
+    const startWalk = new THREE.Mesh(new THREE.BoxGeometry(96, 0.25, 10), sidewalkMat);
+    startWalk.position.set(0, 0.12, 41);
+    stage1Group.add(startWalk);
+
+    const endWalk = new THREE.Mesh(new THREE.BoxGeometry(96, 0.25, 12), sidewalkMat);
+    endWalk.position.set(0, 0.12, -42);
+    stage1Group.add(endWalk);
+
+    const greenStrip = new THREE.Mesh(
+      new THREE.PlaneGeometry(26.0, ROAD_CONFIG.length),
+      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 })
+    );
+    greenStrip.rotation.x = -Math.PI / 2;
+    greenStrip.position.set(0, 0.015, 0);
+    stage1Group.add(greenStrip);
+
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    for (let z = ROAD_CONFIG.roadEndZ + 2; z <= ROAD_CONFIG.roadStartZ - 2; z += 3.2) {
+      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(23.5, 1.4), stripeMat);
+      stripe.rotation.x = -Math.PI / 2;
+      stripe.position.set(0, 0.025, z);
+      stage1Group.add(stripe);
+    }
+
+    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    [-0.35, 0.35].forEach((offset) => {
+      const centerLine = new THREE.Mesh(new THREE.PlaneGeometry(96, 0.2), yellowMat);
+      centerLine.rotation.x = -Math.PI / 2;
+      centerLine.position.set(0, 0.02, -1.0 + offset);
+      stage1Group.add(centerLine);
+    });
+
+    const bldgMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+    [-36, -24, 24, 36].forEach((bx) => {
+      for (let bz = -28; bz <= 34; bz += 16) {
+        const h = 18 + Math.random() * 20;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(8.5, h, 11), bldgMat);
+        b.position.set(bx, h / 2, bz);
+        stage1Group.add(b);
+      }
+    });
+
+    const skyscraper = new THREE.Mesh(
+      new THREE.BoxGeometry(38, 46, 12),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.5 })
+    );
+    skyscraper.position.set(0, 23, -46.5);
+    stage1Group.add(skyscraper);
+
+    const doorFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(11.2, 5.2, 0.8),
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.75 })
+    );
+    doorFrame.position.set(0, 2.6, -40.4);
+    stage1Group.add(doorFrame);
+
+    const doorSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(10.5, 2.2),
+      new THREE.MeshBasicMaterial({
+        map: createSignTexture('▲ 摩天大樓樓梯間入口 ▲', '#052e16', '#4ade80', '#22c55e')
+      })
+    );
+    doorSign.position.set(0, 6.8, -40.3);
+    stage1Group.add(doorSign);
+
+    for (let i = 0; i < 24; i++) {
+      const bx = (Math.random() - 0.5) * 25.0;
+      const bz = ROAD_CONFIG.roadEndZ + 4 + Math.random() * (ROAD_CONFIG.length - 8);
+      const bat = createBatteryMesh();
+      bat.group.position.set(bx, 0, bz);
+      stage1Group.add(bat.group);
+      roadBatteries.push({
+        mesh: bat.group,
+        auraRing: bat.auraRing,
+        x: bx,
+        z: bz,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    for (let lane = 0; lane < ROAD_CONFIG.laneZ.length; lane++) {
+      spawnVehicle(lane, -36 + Math.random() * 24, false);
+      spawnVehicle(lane, 12 + Math.random() * 26, false);
+    }
+  }
+
+  function enterStage1() {
+    hideAllStageGroups();
+    clearAllInputs();
+    stage1Group.visible = true;
+    gameState.phase = 'STAGE1';
+    gameState.elapsedTime = 0;
+
+    scene.background = new THREE.Color(0x0b1220);
+    scene.fog = new THREE.FogExp2(0x0b1220, 0.0085);
+
+    player.pos.set(0, 0, ROAD_CONFIG.startZ);
+    player.vel.set(0, 0, 0);
+    player.yaw = 0;
+    player.targetYaw = null;
+    player.pitch = 0;
+    player.onGround = true;
+    player.electrocutedTimer = 0;
+    camera.up.set(0, 1, 0);
+    camera.rotation.set(0, 0, 0, 'YXZ');
+
+    roadSpawnTimer = 0;
+    roadHazardTimer = 1.2;
+
+    buildStage1Scene();
+    syncTouchUI();
+    sharkBoxEl.style.display = 'none';
+    stageBadgeEl.textContent = 'STAGE 1 / 5 ・ 十二線道死神馬路';
+    progressTextEl.textContent = `過馬路進度：0 / ${ROAD_CONFIG.length} 公尺`;
+    progressFillEl.style.width = '0%';
+    showBanner('🚦 橫越十二線道狂飆車陣！', '密集車陣來襲！避開車輛、高空冷氣與黃色漏電電池，衝進對面大樓！', 'cyan');
+  }
+
+  function updateStage1(dt) {
+    if (player.electrocutedTimer > 0) {
+      player.electrocutedTimer += dt;
+      player.pos.y += 38 * dt;
+      player.yaw += 14 * dt;
+      player.pitch = Math.min(1.2, player.pitch + 2.2 * dt);
+      camera.position.set(player.pos.x, player.pos.y + player.eyeHeight, player.pos.z);
+      camera.up.set(0, 1, 0);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = player.yaw;
+      camera.rotation.x = player.pitch;
+      camera.rotation.z = 0;
+      if (player.electrocutedTimer >= 0.95) {
+        triggerGameOver('你踩到了高壓漏電電池，被十萬伏特電飛上天了！');
+      }
+      return;
+    }
+
+    const diff = DIFFICULTY_SETTINGS[gameState.difficulty];
+    roadSpawnTimer += dt;
+    if (roadSpawnTimer >= diff.roadSpawnInterval) {
+      roadSpawnTimer = 0;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const lane = Math.floor(Math.random() * ROAD_CONFIG.laneZ.length);
+        if (spawnVehicle(lane, null, Math.random() < diff.rogueChance)) {
+          break;
+        }
+      }
+    }
+
+    roadHazardTimer += dt;
+    if (roadHazardTimer >= 2.2) {
+      roadHazardTimer = 0;
+      spawnFallingHazard();
+    }
+
+    for (let i = vehicles.length - 1; i >= 0; i--) {
+      const v = vehicles[i];
+      v.x += v.dir * v.speed * dt;
+      v.mesh.position.x = v.x;
+      if (v.wheels) {
+        for (let w = 0; w < v.wheels.length; w++) {
+          v.wheels[w].pivot.rotation.z -= (v.speed * dt) / v.wheels[w].radius;
+        }
+      }
+
+      if (Math.abs(v.x) > 54) {
+        stage1Group.remove(v.mesh);
+        vehicles.splice(i, 1);
+        continue;
+      }
+
+      if (
+        player.pos.y < 2.2 &&
+        Math.abs(player.pos.x - v.x) < v.halfLen + player.radius * 0.7 &&
+        Math.abs(player.pos.z - v.z) < v.halfWidth + player.radius * 0.7
+      ) {
+        triggerGameOver(v.isRogue ? '你被超速暴衝改裝跑車直接撞飛了！' : '你在過馬路時被疾駛的車輛撞飛了！');
+        return;
+      }
+    }
+
+    for (let i = 0; i < roadBatteries.length; i++) {
+      const b = roadBatteries[i];
+      b.phase += dt * 5;
+      const scale = 0.85 + Math.sin(b.phase) * 0.25;
+      b.auraRing.scale.set(scale, scale, 1);
+      if (
+        player.pos.y < 1.1 &&
+        Math.hypot(player.pos.x - b.x, player.pos.z - b.z) < 0.92
+      ) {
+        player.electrocutedTimer = 0.01;
+        sfx.playZap();
+        showBanner('⚡ 觸電警告！', '你踩中了高壓漏電電池！', 'red');
+        return;
+      }
+    }
+
+    for (let i = roadHazards.length - 1; i >= 0; i--) {
+      const h = roadHazards[i];
+      h.y -= h.vy * dt;
+      h.mesh.position.y = h.y;
+      h.mesh.rotation.x += 4 * dt;
+      h.mesh.rotation.z += 3 * dt;
+
+      // 依室外機實際垂直高度區間判定碰撞，避免跳躍時穿模漏判
+      if (
+        h.y - 0.6 <= player.pos.y + player.eyeHeight &&
+        h.y + 0.6 >= player.pos.y &&
+        Math.hypot(player.pos.x - h.x, player.pos.z - h.z) < 1.45
+      ) {
+        stage1Group.remove(h.mesh);
+        stage1Group.remove(h.warn);
+        triggerGameOver('你被大樓掉下來的室外機砸中了！');
+        return;
+      }
+
+      if (h.y <= 0.6) {
+        stage1Group.remove(h.mesh);
+        stage1Group.remove(h.warn);
+        roadHazards.splice(i, 1);
+      }
+    }
+
+    const walked = Math.max(0, Math.min(ROAD_CONFIG.length, ROAD_CONFIG.startZ - player.pos.z));
+    progressTextEl.textContent = `過馬路進度：${Math.floor(walked)} / ${ROAD_CONFIG.length} 公尺`;
+    progressFillEl.style.width = `${(walked / ROAD_CONFIG.length) * 100}%`;
+
+    if (player.pos.z <= -39.2 && Math.abs(player.pos.x) <= 5.6) {
+      enterStage2();
+    }
+  }
+
+  // =========================================================
+  // 7. 第二關：精緻 10 層樓迴轉樓梯間
+  // =========================================================
+  function getStairGroundHeight(x, z, currentY) {
+    const {
+      totalFloors, floorHeight, stairStartZ, stairEndZ
+    } = STAIR_CONFIG;
+    const spanZ = stairStartZ - stairEndZ;
+
+    if (z > stairStartZ) {
+      let bestH = 0;
+      let bestDiff = Infinity;
+      for (let f = 1; f <= totalFloors; f += 2) {
+        const h = (f - 1) * floorHeight;
+        const diff = Math.abs(currentY - h);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestH = h;
+        }
+      }
+      return bestH;
+    }
+
+    if (z < stairEndZ) {
+      let bestH = floorHeight;
+      let bestDiff = Infinity;
+      for (let f = 2; f <= totalFloors; f += 2) {
+        const h = (f - 1) * floorHeight;
+        const diff = Math.abs(currentY - h);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestH = h;
+        }
+      }
+      return bestH;
+    }
+
+    if (x >= 0) {
+      const t = Math.max(0, Math.min(1, (stairStartZ - z) / spanZ));
+      let bestH = t * floorHeight;
+      let bestDiff = Infinity;
+      for (let f = 1; f < totalFloors; f += 2) {
+        const h = (f - 1) * floorHeight + t * floorHeight;
+        if (h <= currentY + 2.6 && h >= currentY - 2.4) {
+          const diff = Math.abs(currentY - h);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            bestH = h;
+          }
+        }
+      }
+      return bestH;
+    } else {
+      const t = Math.max(0, Math.min(1, (z - stairEndZ) / spanZ));
+      let bestH = floorHeight + t * floorHeight;
+      let bestDiff = Infinity;
+      for (let f = 2; f < totalFloors; f += 2) {
+        const h = (f - 1) * floorHeight + t * floorHeight;
+        if (h <= currentY + 2.6 && h >= currentY - 2.4) {
+          const diff = Math.abs(currentY - h);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            bestH = h;
+          }
+        }
+      }
+      return bestH;
+    }
+  }
+
+  function drawBalancedStairItemKind() {
+    if (stairSpawnBalancer.kindBag.length === 0) {
+      stairSpawnBalancer.kindBag = [0, 1, 2, 3];
+      for (let i = stairSpawnBalancer.kindBag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = stairSpawnBalancer.kindBag[i];
+        stairSpawnBalancer.kindBag[i] = stairSpawnBalancer.kindBag[j];
+        stairSpawnBalancer.kindBag[j] = tmp;
+      }
+    }
+    return stairSpawnBalancer.kindBag.pop();
+  }
+
+  function createAbsurdStairItemMesh() {
+    const group = new THREE.Group();
+    const kind = drawBalancedStairItemKind();
+    let radius = 0.78;
+
+    if (kind === 0) {
+      const ball = new THREE.Mesh(
+        new THREE.SphereGeometry(0.75, 20, 20),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.85 })
+      );
+      group.add(ball);
+      radius = 0.75;
+    } else if (kind === 1) {
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(1.25, 1.35, 1.25),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.3 })
+      );
+      const door = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.42, 1.32, 18),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1, metalness: 0.9 })
+      );
+      door.rotation.x = Math.PI / 2;
+      group.add(body, door);
+      radius = 0.82;
+    } else if (kind === 2) {
+      const tire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.85, 0.85, 0.75, 22),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 })
+      );
+      tire.rotation.z = Math.PI / 2;
+      const hub = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.45, 0.78, 16),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.25 })
+      );
+      hub.rotation.z = Math.PI / 2;
+      group.add(tire, hub);
+      radius = 0.85;
+    } else {
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.58, 0.58, 1.45, 18),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4, metalness: 0.5 })
+      );
+      barrel.rotation.z = Math.PI / 2;
+      group.add(barrel);
+      radius = 0.72;
+    }
+
+    return { group, radius };
+  }
+
+  function spawnStairObstacle() {
+    const diff = DIFFICULTY_SETTINGS[gameState.difficulty];
+    if (stairObstacles.length >= diff.maxStairObstacles) return;
+
+    const { floorHeight, stairEndZ, dividerHalfWidth, flightWidth } = STAIR_CONFIG;
+    const built = createAbsurdStairItemMesh();
+
+    stairSpawnBalancer.lastSideOuter = !stairSpawnBalancer.lastSideOuter;
+    const minOff = 0.75;
+    const maxOff = flightWidth - 0.85;
+    const midOff = (minOff + maxOff) / 2;
+    const laneOffset = stairSpawnBalancer.lastSideOuter
+      ? (midOff + 0.2 + Math.random() * (maxOff - midOff - 0.2))
+      : (minOff + Math.random() * (midOff - minOff - 0.2));
+
+    const startX = dividerHalfWidth + laneOffset;
+    const startY = 9 * floorHeight;
+    built.group.position.set(startX, startY + built.radius, stairEndZ);
+    stage2Group.add(built.group);
+
+    stairObstacles.push({
+      mesh: built.group,
+      radius: built.radius,
+      flight: 9,
+      mode: 'FLIGHT',
+      x: startX,
+      z: stairEndZ,
+      y: startY,
+      uAngle: 0,
+      uRadius: startX,
+      uRadiusZ: Math.min(startX, 3.2 - built.radius - 0.12), // 限制轉彎 Z 軸半徑，避免穿出前後牆壁
+      uCenterZ: STAIR_CONFIG.stairStartZ,
+      uDirSign: 1
+    });
+  }
+
+  function buildStage2Scene() {
+    clearGroup(stage2Group);
+    stairObstacles = [];
+    stairSpawnBalancer.kindBag = [];
+    stairSpawnBalancer.lastSideOuter = false;
+
+    const {
+      totalFloors, floorHeight, totalWidth, halfWidth,
+      dividerHalfWidth, flightWidth, frontZ, backZ,
+      stairStartZ, stairEndZ, stepsPerFlight
+    } = STAIR_CONFIG;
+
+    const maxRoofY = totalFloors * floorHeight + 4.5;
+    const landingDepth = frontZ - stairStartZ;
+    const spanZ = stairStartZ - stairEndZ;
+    const stepHeight = floorHeight / stepsPerFlight;
+    const stepDepth = spanZ / stepsPerFlight;
+
+    const ambient = new THREE.AmbientLight(0x94a3b8, 0.58);
+    stage2Group.add(ambient);
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.6 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+    const landingMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65 });
+    const tileLineMat = new THREE.MeshBasicMaterial({ color: 0x334155 });
+    const stepMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.6 });
+    const riserMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 });
+    const nosingMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const dividerMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+    const exitSignMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    const cabinetMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.3 });
+
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.6, maxRoofY, frontZ - backZ + 1.2), wallMat);
+    leftWall.position.set(-halfWidth - 0.3, maxRoofY / 2 - 1, 0);
+    stage2Group.add(leftWall);
+
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.6, maxRoofY, frontZ - backZ + 1.2), wallMat);
+    rightWall.position.set(halfWidth + 0.3, maxRoofY / 2 - 1, 0);
+    stage2Group.add(rightWall);
+
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(totalWidth + 1.2, maxRoofY, 0.6), wallMat);
+    frontWall.position.set(0, maxRoofY / 2 - 1, frontZ + 0.3);
+    stage2Group.add(frontWall);
+
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(totalWidth + 1.2, maxRoofY, 0.6), wallMat);
+    backWall.position.set(0, maxRoofY / 2 - 1, backZ - 0.3);
+    stage2Group.add(backWall);
+
+    const divider = new THREE.Mesh(
+      new THREE.BoxGeometry(dividerHalfWidth * 2, maxRoofY, spanZ),
+      dividerMat
+    );
+    divider.position.set(0, maxRoofY / 2 - 1, 0);
+    stage2Group.add(divider);
+
+    [-dividerHalfWidth - 0.02, dividerHalfWidth + 0.02].forEach((dx) => {
+      const centerAccent = new THREE.Mesh(new THREE.BoxGeometry(0.04, maxRoofY, 0.18), railMat);
+      centerAccent.position.set(dx, maxRoofY / 2 - 1, 0);
+      stage2Group.add(centerAccent);
+    });
+
+    const lobbyBlockWall = new THREE.Mesh(
+      new THREE.BoxGeometry(flightWidth, floorHeight, 0.45),
+      dividerMat
+    );
+    lobbyBlockWall.position.set(-(dividerHalfWidth + flightWidth / 2), floorHeight / 2, stairStartZ);
+    stage2Group.add(lobbyBlockWall);
+
+    const lobbyGuideSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 0.95),
+      new THREE.MeshBasicMaterial({
+        map: createSignTexture('1F 樓梯入口 ▶', '#0f172a', '#facc15', '#38bdf8')
+      })
+    );
+    lobbyGuideSign.position.set(-(dividerHalfWidth + flightWidth / 2), 1.95, stairStartZ + 0.25);
+    stage2Group.add(lobbyGuideSign);
+
+    for (let f = 1; f <= totalFloors; f++) {
+      const isOdd = f % 2 === 1;
+      const landingY = (f - 1) * floorHeight;
+      const landingCenterZ = isOdd
+        ? (stairStartZ + landingDepth / 2)
+        : (stairEndZ - landingDepth / 2);
+
+      const landing = new THREE.Mesh(
+        new THREE.BoxGeometry(totalWidth, 0.45, landingDepth),
+        landingMat
+      );
+      landing.position.set(0, landingY - 0.225, landingCenterZ);
+      stage2Group.add(landing);
+
+      for (let gx = -halfWidth + 1.5; gx <= halfWidth - 1.5; gx += 1.5) {
+        const line = new THREE.Mesh(new THREE.PlaneGeometry(0.04, landingDepth - 0.2), tileLineMat);
+        line.rotation.x = -Math.PI / 2;
+        line.position.set(gx, landingY + 0.005, landingCenterZ);
+        stage2Group.add(line);
+      }
+
+      const baseboardZ = isOdd ? frontZ - 0.04 : backZ + 0.04;
+      const baseboard = new THREE.Mesh(new THREE.BoxGeometry(totalWidth, 0.22, 0.08), trimMat);
+      baseboard.position.set(0, landingY + 0.11, baseboardZ);
+      stage2Group.add(baseboard);
+
+      const waistTrim = new THREE.Mesh(new THREE.BoxGeometry(totalWidth, 0.08, 0.06), railMat);
+      waistTrim.position.set(0, landingY + 1.15, baseboardZ);
+      stage2Group.add(waistTrim);
+
+      const ceilingFixture = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 0.55), trimMat);
+      ceilingFixture.position.set(0, landingY + floorHeight - 0.08, landingCenterZ);
+      stage2Group.add(ceilingFixture);
+
+      const ledTube = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.06, 0.36), ledMat);
+      ledTube.position.set(0, landingY + floorHeight - 0.15, landingCenterZ);
+      stage2Group.add(ledTube);
+
+      const exitBox = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.32, 0.12), exitSignMat);
+      exitBox.position.set(isOdd ? 2.4 : -2.4, landingY + 2.95, baseboardZ);
+      stage2Group.add(exitBox);
+
+      const cabinet = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.9, 0.18), cabinetMat);
+      cabinet.position.set(isOdd ? -3.6 : 3.6, landingY + 1.35, isOdd ? frontZ - 0.09 : backZ + 0.09);
+      stage2Group.add(cabinet);
+
+      const floorSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, 1.05),
+        new THREE.MeshBasicMaterial({
+          map: createSignTexture(
+            f === totalFloors ? '10F 天台出口 ▲' : `${f}F`,
+            '#0f172a',
+            f === totalFloors ? '#4ade80' : '#38bdf8',
+            '#475569'
+          )
+        })
+      );
+      if (isOdd) {
+        floorSign.position.set(-2.2, landingY + 2.3, frontZ - 0.05);
+        floorSign.rotation.y = Math.PI;
+      } else {
+        floorSign.position.set(2.2, landingY + 2.3, backZ + 0.05);
+      }
+      stage2Group.add(floorSign);
+
+      if (f === totalFloors) {
+        // 10F 左側無向上階梯，加上護欄避免誤踏踏空
+        const topGuardRail = new THREE.Mesh(
+          new THREE.BoxGeometry(flightWidth, 1.15, 0.15),
+          railMat
+        );
+        topGuardRail.position.set(-(dividerHalfWidth + flightWidth / 2), landingY + 0.58, stairEndZ);
+        stage2Group.add(topGuardRail);
+
+        const portal = new THREE.Mesh(
+          new THREE.BoxGeometry(5.6, 3.2, 0.5),
+          new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.85 })
+        );
+        portal.position.set(0, landingY + 1.6, backZ + 0.35);
+        stage2Group.add(portal);
+      }
+
+      if (f < totalFloors) {
+        const centerX = isOdd ? (dividerHalfWidth + flightWidth / 2) : -(dividerHalfWidth + flightWidth / 2);
+        const slopeLen = Math.hypot(spanZ, floorHeight);
+        const slopeAngle = Math.atan2(floorHeight, spanZ);
+
+        const underBeam = new THREE.Mesh(
+          new THREE.BoxGeometry(flightWidth - 0.06, 0.45, slopeLen),
+          dividerMat
+        );
+        underBeam.position.set(centerX, landingY + floorHeight / 2 - 0.28, 0);
+        underBeam.rotation.x = isOdd ? slopeAngle : -slopeAngle;
+        stage2Group.add(underBeam);
+
+        const outerRailX = isOdd ? halfWidth - 0.14 : -halfWidth + 0.14;
+        const innerRailX = isOdd ? dividerHalfWidth + 0.14 : -dividerHalfWidth - 0.14;
+        [outerRailX, innerRailX].forEach((rx) => {
+          const handrail = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.045, 0.045, slopeLen + 0.4, 12),
+            railMat
+          );
+          handrail.position.set(rx, landingY + floorHeight / 2 + 0.92, 0);
+          handrail.rotation.x = isOdd ? (Math.PI / 2 + slopeAngle) : (Math.PI / 2 - slopeAngle);
+          stage2Group.add(handrail);
+
+          for (let p = 0; p <= 4; p++) {
+            const tPost = p / 4;
+            const postZ = isOdd ? stairStartZ - tPost * spanZ : stairEndZ + tPost * spanZ;
+            const postBaseY = landingY + tPost * floorHeight;
+            const post = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.028, 0.028, 0.95, 8),
+              railMat
+            );
+            post.position.set(rx, postBaseY + 0.47, postZ);
+            stage2Group.add(post);
+          }
+        });
+
+        for (let s = 0; s < stepsPerFlight; s++) {
+          const stepTopY = landingY + (s + 1) * stepHeight;
+          const stepZ = isOdd
+            ? stairStartZ - (s + 0.5) * stepDepth
+            : stairEndZ + (s + 0.5) * stepDepth;
+
+          const stepBox = new THREE.Mesh(
+            new THREE.BoxGeometry(flightWidth, stepHeight + 0.18, stepDepth + 0.04),
+            stepMat
+          );
+          stepBox.position.set(centerX, stepTopY - (stepHeight + 0.18) / 2, stepZ);
+          stage2Group.add(stepBox);
+
+          const riser = new THREE.Mesh(
+            new THREE.BoxGeometry(flightWidth - 0.04, stepHeight * 0.85, 0.04),
+            riserMat
+          );
+          riser.position.set(
+            centerX,
+            stepTopY - stepHeight * 0.5,
+            isOdd ? stepZ + stepDepth * 0.48 : stepZ - stepDepth * 0.48
+          );
+          stage2Group.add(riser);
+
+          const nosing = new THREE.Mesh(
+            new THREE.BoxGeometry(flightWidth - 0.1, 0.05, 0.08),
+            nosingMat
+          );
+          nosing.position.set(
+            centerX,
+            stepTopY + 0.01,
+            isOdd ? stepZ + stepDepth * 0.46 : stepZ - stepDepth * 0.46
+          );
+          stage2Group.add(nosing);
+        }
+      }
+    }
+  }
+
+  function enterStage2() {
+    hideAllStageGroups();
+    stage2Group.visible = true;
+    gameState.phase = 'STAGE2';
+
+    scene.background = new THREE.Color(0x0f172a);
+    scene.fog = new THREE.FogExp2(0x0f172a, 0.016);
+
+    player.pos.set(2.4, 0, 7.2);
+    player.vel.set(0, 0, 0);
+    player.yaw = 0;
+    player.targetYaw = null;
+    player.pitch = 0.06;
+    player.onGround = true;
+    player.currentFloor = 1;
+    camera.up.set(0, 1, 0);
+    camera.rotation.set(0.06, 0, 0, 'YXZ');
+
+    stairSpawnTimer = 0.5;
+    buildStage2Scene();
+    syncTouchUI();
+    stageBadgeEl.textContent = 'STAGE 2 / 5 ・ 摩天大樓迴轉樓梯';
+    progressTextEl.textContent = '樓梯攀登：1F / 10F (0%)';
+    progressFillEl.style.width = '0%';
+    showBanner('🏢 衝上 10 樓天台出口！', '沿著迴轉樓梯往上爬，小心順著彎道滾下來的荒謬雜物！', 'amber');
+  }
+
+  function updateStage2(dt) {
+    const diff = DIFFICULTY_SETTINGS[gameState.difficulty];
+    const {
+      totalFloors, floorHeight, stairStartZ, stairEndZ, dividerHalfWidth, frontZ
+    } = STAIR_CONFIG;
+    const spanZ = stairStartZ - stairEndZ;
+
+    if (stairObstacles.length < diff.maxStairObstacles) {
+      stairSpawnTimer += dt;
+      if (stairSpawnTimer >= diff.stairSpawnInterval) {
+        stairSpawnTimer = 0;
+        spawnStairObstacle();
+      }
+    } else {
+      stairSpawnTimer = 0;
+    }
+
+    for (let i = stairObstacles.length - 1; i >= 0; i--) {
+      const ob = stairObstacles[i];
+      const speed = diff.stairItemSpeed;
+
+      if (ob.mode === 'FLIGHT') {
+        const isOddFlight = ob.flight % 2 === 1;
+        const dirZ = isOddFlight ? 1 : -1;
+        ob.z += dirZ * speed * dt;
+        ob.mesh.rotation.x += dirZ * (speed / ob.radius) * dt;
+
+        const targetEndZ = isOddFlight ? stairStartZ : stairEndZ;
+        const overshoot = isOddFlight ? (ob.z - targetEndZ) : (targetEndZ - ob.z);
+
+        const progressDown = isOddFlight
+          ? Math.max(0, Math.min(1, (stairStartZ - ob.z) / spanZ))
+          : Math.max(0, Math.min(1, (ob.z - stairEndZ) / spanZ));
+        ob.y = (ob.flight - 1) * floorHeight + progressDown * floorHeight;
+
+        if (overshoot >= 0) {
+          if (ob.flight <= 1) {
+            stage2Group.remove(ob.mesh);
+            stairObstacles.splice(i, 1);
+            continue;
+          }
+          ob.mode = 'UTURN';
+          ob.z = targetEndZ;
+          ob.y = (ob.flight - 1) * floorHeight;
+          ob.uRadius = Math.max(dividerHalfWidth + 0.55, Math.abs(ob.x));
+          ob.uRadiusZ = Math.min(ob.uRadius, (frontZ - stairStartZ) - ob.radius - 0.12);
+          ob.uCenterZ = targetEndZ;
+          ob.uDirSign = isOddFlight ? 1 : -1;
+          ob.uAngle = overshoot / ob.uRadius;
+        }
+      } else {
+        const angularVel = speed / ob.uRadius;
+        ob.uAngle += angularVel * dt;
+        ob.mesh.rotation.z += (ob.uDirSign > 0 ? 1 : -1) * angularVel * dt;
+
+        const startSign = ob.uDirSign > 0 ? 1 : -1;
+        ob.x = startSign * Math.cos(ob.uAngle) * ob.uRadius;
+        ob.z = ob.uCenterZ + ob.uDirSign * Math.sin(ob.uAngle) * ob.uRadiusZ;
+
+        if (ob.uAngle >= Math.PI) {
+          const arcOvershoot = (ob.uAngle - Math.PI) * ob.uRadius;
+          ob.flight -= 1;
+          ob.mode = 'FLIGHT';
+          const nextIsOdd = ob.flight % 2 === 1;
+          ob.x = (nextIsOdd ? 1 : -1) * ob.uRadius;
+          ob.z = (nextIsOdd ? stairEndZ : stairStartZ) + (nextIsOdd ? arcOvershoot : -arcOvershoot);
+        }
+      }
+
+      ob.mesh.position.set(ob.x, ob.y + ob.radius, ob.z);
+
+      const dx = player.pos.x - ob.x;
+      const dy = (player.pos.y + 0.85) - (ob.y + ob.radius);
+      const dz = player.pos.z - ob.z;
+      if (Math.hypot(dx, dy, dz) < ob.radius + 0.45) {
+        triggerGameOver('你在樓梯間被滾下來的巨型雜物撞飛了！');
+        return;
+      }
+    }
+
+    const maxClimbY = (totalFloors - 1) * floorHeight;
+    const pct = Math.max(0, Math.min(100, (player.pos.y / maxClimbY) * 100));
+    const displayFloor = Math.min(totalFloors, Math.floor(player.pos.y / floorHeight + 0.25) + 1);
+    progressTextEl.textContent = `樓梯攀登：${displayFloor}F / 10F (${Math.round(pct)}%)`;
+    progressFillEl.style.width = `${pct}%`;
+
+    if (player.pos.y >= maxClimbY - 0.6 && player.pos.z <= -6.2) {
+      enterStage3();
+    }
+  }
+
+  // =========================================================
+  // 8. 第三關：巨型高空圓形管道自由落體 -> 露天游泳池
+  // =========================================================
+  function buildStage3Scene() {
+    clearGroup(stage3Group);
+    pipeObstacles = [];
+    splashParticles = [];
+    splashRipples = [];
+
+    const ambient = new THREE.AmbientLight(0xdbeafe, 0.8);
+    stage3Group.add(ambient);
+
+    const roofDeck = new THREE.Mesh(
+      new THREE.BoxGeometry(26, 1.2, 10),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
+    );
+    roofDeck.position.set(0, PIPE_CONFIG.topY - 0.6, 11.2);
+    stage3Group.add(roofDeck);
+
+    const jumpSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.5, 2.8),
+      new THREE.MeshBasicMaterial({
+        map: createSignTexture('▼ 往前躍入巨型高空圓形管道 ▼', '#0f172a', '#38bdf8', '#22d3ee')
+      })
+    );
+    jumpSign.position.set(0, PIPE_CONFIG.topY + 2.8, 6.2);
+    stage3Group.add(jumpSign);
+
+    const pipeHeight = PIPE_CONFIG.topY - 8;
+    const pipeWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(PIPE_CONFIG.radius, PIPE_CONFIG.radius, pipeHeight, 44, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        emissive: 0x0369a1,
+        emissiveIntensity: 0.35,
+        side: THREE.BackSide,
+        transparent: true,
+        opacity: 0.62,
+        roughness: 0.25
+      })
+    );
+    pipeWall.position.set(0, 8 + pipeHeight / 2, 0);
+    stage3Group.add(pipeWall);
+
+    for (let y = 14; y <= PIPE_CONFIG.topY; y += 14) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(PIPE_CONFIG.radius - 0.08, 0.22, 12, 44),
+        new THREE.MeshBasicMaterial({ color: y % 28 === 0 ? 0x38bdf8 : 0x818cf8 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, y, 0);
+      stage3Group.add(ring);
+    }
+
+    for (let y = 194; y >= 26; y -= 18) {
+      const kind = Math.floor(Math.random() * 3);
+      if (kind === 0) {
+        const bar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.48, 0.48, PIPE_CONFIG.radius * 1.92, 16),
+          new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.7 })
+        );
+        bar.rotation.z = Math.PI / 2;
+        bar.position.set(0, y, 0);
+        stage3Group.add(bar);
+        pipeObstacles.push({
+          type: 'BAR',
+          mesh: bar,
+          y,
+          rotSpeed: (Math.random() < 0.5 ? 1 : -1) * (1.1 + Math.random() * 1.0)
+        });
+      } else if (kind === 1) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(8.1, 3.3, 16, 32),
+          new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.65 })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(0, y, 0);
+        stage3Group.add(ring);
+        pipeObstacles.push({
+          type: 'RING',
+          mesh: ring,
+          y,
+          safeRadius: 4.65
+        });
+      } else {
+        for (let m = 0; m < 5; m++) {
+          const angle = (m / 5) * Math.PI * 2 + Math.random();
+          const r = 2.0 + Math.random() * 6.8;
+          const mine = new THREE.Mesh(
+            new THREE.OctahedronGeometry(1.15, 1),
+            new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x9333ea, emissiveIntensity: 0.8 })
+          );
+          mine.position.set(Math.cos(angle) * r, y + (Math.random() - 0.5) * 4, Math.sin(angle) * r);
+          stage3Group.add(mine);
+          pipeObstacles.push({
+            type: 'MINE',
+            mesh: mine,
+            y: mine.position.y,
+            radius: 1.2
+          });
+        }
+      }
+    }
+
+    const poolDeck = new THREE.Mesh(
+      new THREE.BoxGeometry(68, 1.0, 68),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 })
+    );
+    poolDeck.position.set(0, -0.5, 0);
+    stage3Group.add(poolDeck);
+
+    const waterSurface = new THREE.Mesh(
+      new THREE.CylinderGeometry(23.0, 23.0, 0.25, 44),
+      new THREE.MeshStandardMaterial({
+        color: 0x06b6d4,
+        emissive: 0x0891b2,
+        emissiveIntensity: 0.35,
+        roughness: 0.15,
+        transparent: true,
+        opacity: 0.88
+      })
+    );
+    waterSurface.position.set(0, 0.08, 0);
+    stage3Group.add(waterSurface);
+  }
+
+  function enterStage3() {
+    hideAllStageGroups();
+    stage3Group.visible = true;
+    gameState.phase = 'STAGE3';
+
+    scene.background = new THREE.Color(0x0c4a6e);
+    scene.fog = new THREE.FogExp2(0x0c4a6e, 0.0045);
+
+    player.pos.set(0, PIPE_CONFIG.topY, 9.5);
+    player.vel.set(0, 0, 0);
+    player.yaw = 0;
+    player.targetYaw = null;
+    player.pitch = -0.35;
+    player.onGround = true;
+    player.inPipe = false;
+    player.splashed = false;
+    player.splashTimer = 0;
+    camera.up.set(0, 1, 0);
+    camera.rotation.set(-0.35, 0, 0, 'YXZ');
+
+    buildStage3Scene();
+    syncTouchUI();
+    stageBadgeEl.textContent = 'STAGE 3 / 5 ・ 高空巨型管道跳躍';
+    progressTextEl.textContent = `高空管道下落：0 / ${PIPE_CONFIG.topY} 公尺`;
+    progressFillEl.style.width = '0%';
+    showBanner('🪂 登上 10F 頂樓跳台！', '往前踏出邊緣躍入巨型圓形管道，躲避障礙物掉進游泳池！', 'cyan');
+  }
+
+  function triggerPoolSplash() {
+    player.splashed = true;
+    player.splashTimer = 0;
+    player.pos.y = 0.2;
+    sfx.playSplash();
+    showBanner('💦 撲通！掉進游泳池！', '準備潛入深水區...', 'cyan');
+
+    const dropMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+    for (let i = 0; i < 42; i++) {
+      const drop = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), dropMat);
+      drop.position.set(player.pos.x, 0.4, player.pos.z);
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 4 + Math.random() * 10;
+      stage3Group.add(drop);
+      splashParticles.push({
+        mesh: drop,
+        vx: Math.cos(ang) * spd,
+        vy: 8 + Math.random() * 10,
+        vz: Math.sin(ang) * spd
+      });
+    }
+
+    for (let r = 0; r < 3; r++) {
+      const ripple = new THREE.Mesh(
+        new THREE.RingGeometry(0.5 + r * 0.6, 0.9 + r * 0.6, 32),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      );
+      ripple.rotation.x = -Math.PI / 2;
+      ripple.position.set(player.pos.x, 0.25, player.pos.z);
+      stage3Group.add(ripple);
+      splashRipples.push({ mesh: ripple, scale: 1 });
+    }
+  }
+
+  function updateStage3(dt) {
+    if (player.splashed) {
+      player.splashTimer += dt;
+      for (let i = splashParticles.length - 1; i >= 0; i--) {
+        const p = splashParticles[i];
+        p.vy -= 24 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+      }
+      for (let i = 0; i < splashRipples.length; i++) {
+        const rp = splashRipples[i];
+        rp.scale += 9 * dt;
+        rp.mesh.scale.set(rp.scale, rp.scale, 1);
+        rp.mesh.material.opacity = Math.max(0, 0.85 - rp.scale * 0.08);
+      }
+      if (player.splashTimer >= 1.55) {
+        enterStage4();
+      }
+      return;
+    }
+
+    for (let i = 0; i < pipeObstacles.length; i++) {
+      const obs = pipeObstacles[i];
+      if (obs.type === 'BAR') {
+        obs.mesh.rotation.y += obs.rotSpeed * dt;
+        if (player.inPipe && Math.abs(player.pos.y - obs.y) < 0.95) {
+          const ang = obs.mesh.rotation.y;
+          const dirX = Math.cos(ang);
+          const dirZ = -Math.sin(ang);
+          const perpDist = Math.abs(player.pos.x * dirZ - player.pos.z * dirX);
+          if (perpDist < 0.9) {
+            triggerGameOver('你在圓形管道下落時撞上了高壓雷射旋轉橫桿！');
+            return;
+          }
+        }
+      } else if (obs.type === 'RING') {
+        obs.mesh.rotation.z += 0.6 * dt;
+        if (player.inPipe && Math.abs(player.pos.y - obs.y) < 1.25) {
+          const radial = Math.hypot(player.pos.x, player.pos.z);
+          if (radial > obs.safeRadius) {
+            triggerGameOver('你沒鑽進中央安全孔，撞上了熾熱電漿縮口環！');
+            return;
+          }
+        }
+      } else if (obs.type === 'MINE') {
+        obs.mesh.rotation.y += 2.2 * dt;
+        if (player.inPipe && Math.hypot(player.pos.x - obs.mesh.position.x, player.pos.y - obs.y, player.pos.z - obs.mesh.position.z) < obs.radius + 0.55) {
+          triggerGameOver('你在高空管道下落時引爆了紫光電漿水雷！');
+          return;
+        }
+      }
+    }
+
+    const fallen = Math.max(0, Math.min(PIPE_CONFIG.topY, PIPE_CONFIG.topY - player.pos.y));
+    progressTextEl.textContent = `高空管道下落：${Math.floor(fallen)} / ${PIPE_CONFIG.topY} 公尺`;
+    progressFillEl.style.width = `${(fallen / PIPE_CONFIG.topY) * 100}%`;
+
+    if (player.inPipe && player.pos.y <= 0.25) {
+      triggerPoolSplash();
+    }
+  }
+
+  // =========================================================
+  // 9. 第四關：潛水躲避大白鯊與高壓水柱 -> 游進超巨型怪魚嘴巴與全貌揭曉
+  // =========================================================
+  function createSharkMesh() {
+    const g = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.2 });
+    const bellyMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45 });
+
+    const body = new THREE.Mesh(new THREE.ConeGeometry(1.45, 6.2, 16), skinMat);
+    body.rotation.x = -Math.PI / 2;
+    g.add(body);
+
+    const belly = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.3, 4.2, 14), bellyMat);
+    belly.rotation.x = Math.PI / 2;
+    belly.position.set(0, -0.32, 0.3);
+    g.add(belly);
+
+    const dorsalFin = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.8, 4), skinMat);
+    dorsalFin.position.set(0, 1.35, 0.2);
+    dorsalFin.rotation.x = -0.35;
+    g.add(dorsalFin);
+
+    const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.4, 1.4), skinMat);
+    tailFin.position.set(0, 0.2, 3.2);
+    g.add(tailFin);
+
+    const jaw = new THREE.Mesh(
+      new THREE.SphereGeometry(0.88, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0x991b1b })
+    );
+    jaw.position.set(0, -0.18, -1.65);
+    g.add(jaw);
+
+    return { group: g, tailFin };
+  }
+
+  function createColossalFishMesh() {
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x1e1b4b,
+      emissive: 0x312e81,
+      emissiveIntensity: 0.45,
+      roughness: 0.3,
+      metalness: 0.5
+    });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(13.5, 28, 24), bodyMat);
+    torso.scale.set(1.05, 0.92, 2.45);
+    g.add(torso);
+
+    [-1, 1].forEach((side) => {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, 38), glowMat);
+      stripe.position.set(side * 13.6, 1.2, 2);
+      g.add(stripe);
+
+      const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(1.65, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      eye.position.set(side * 10.5, 4.2, -16);
+      g.add(eye);
+
+      const pecFin = new THREE.Mesh(new THREE.BoxGeometry(16, 0.8, 7), bodyMat);
+      pecFin.position.set(side * 18, -3.5, -4);
+      pecFin.rotation.z = side * -0.35;
+      g.add(pecFin);
+    });
+
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(1.2, 22, 11), bodyMat);
+    tail.position.set(0, 0, 36);
+    g.add(tail);
+
+    const upperJaw = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 11.5, 14, 20, 1, true), bodyMat);
+    upperJaw.rotation.x = Math.PI / 2;
+    upperJaw.position.set(0, 2.5, -26);
+    g.add(upperJaw);
+
+    const lowerJaw = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 11.0, 13, 20, 1, true), bodyMat);
+    lowerJaw.rotation.x = Math.PI / 2;
+    lowerJaw.position.set(0, -3.5, -25.5);
+    g.add(lowerJaw);
+
+    const toothMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    for (let t = 0; t < 16; t++) {
+      const ang = (t / 16) * Math.PI * 2;
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.9, 6), toothMat);
+      tooth.position.set(Math.cos(ang) * 8.2, Math.sin(ang) * 7.2, -31.5);
+      tooth.rotation.x = Math.sin(ang) > 0 ? Math.PI : 0;
+      g.add(tooth);
+    }
+
+    return { group: g, lowerJaw, tail };
+  }
+
+  function spawnWaterJet() {
+    const fromSide = Math.random() < 0.65;
+    const targetZ = player.pos.z - 16 - Math.random() * 18;
+    const targetY = 1.8 + Math.random() * 8.5;
+    const targetX = (Math.random() - 0.5) * 16;
+
+    const warnRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.5, 1.8, 24),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    );
+
+    const beamMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 0.95, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85 })
+    );
+    beamMesh.visible = false;
+
+    if (fromSide) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      warnRing.rotation.y = Math.PI / 2;
+      warnRing.position.set(side * 11.2, targetY, targetZ);
+      beamMesh.rotation.z = Math.PI / 2;
+      beamMesh.position.set(0, targetY, targetZ);
+    } else {
+      warnRing.rotation.x = -Math.PI / 2;
+      warnRing.position.set(targetX, 0.2, targetZ);
+      beamMesh.position.set(targetX, 6.5, targetZ);
+    }
+
+    stage4Group.add(warnRing, beamMesh);
+    waterJets.push({
+      fromSide,
+      x: targetX,
+      y: targetY,
+      z: targetZ,
+      warnRing,
+      beamMesh,
+      timer: 0,
+      active: false,
+      hitPlayer: false
+    });
+  }
+
+  function buildStage4Scene() {
+    clearGroup(stage4Group);
+    waterJets = [];
+
+    const ambient = new THREE.AmbientLight(0x38bdf8, 0.85);
+    stage4Group.add(ambient);
+
+    const floorMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 240),
+      new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.7 })
+    );
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.set(0, 0, -105);
+    stage4Group.add(floorMesh);
+
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide
+    });
+    [-11.8, 11.8].forEach((wx) => {
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(240, 14), wallMat);
+      w.rotation.y = Math.PI / 2;
+      w.position.set(wx, 7, -105);
+      stage4Group.add(w);
+    });
+
+    for (let z = -15; z >= -170; z -= 15) {
+      const hoop = new THREE.Mesh(
+        new THREE.TorusGeometry(9.5, 0.16, 10, 36),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.45 })
+      );
+      hoop.position.set(0, 6.2, z);
+      stage4Group.add(hoop);
+    }
+
+    sharkMesh = createSharkMesh();
+    sharkMesh.group.position.set(0, 4.5, 16);
+    stage4Group.add(sharkMesh.group);
+
+    colossalFishMesh = createColossalFishMesh();
+    colossalFishMesh.group.position.set(0, 5.5, -208);
+    stage4Group.add(colossalFishMesh.group);
+
+    const caveGlow = new THREE.Mesh(
+      new THREE.RingGeometry(4.5, 9.2, 32),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+    );
+    caveGlow.position.set(0, 5.5, -176);
+    stage4Group.add(caveGlow);
+  }
+
+  function enterStage4() {
+    hideAllStageGroups();
+    stage4Group.visible = true;
+    gameState.phase = 'STAGE4';
+
+    scene.background = new THREE.Color(0x042f49);
+    scene.fog = new THREE.FogExp2(0x042f49, 0.015);
+
+    player.pos.set(0, 4.8, 0);
+    player.vel.set(0, 0, 0);
+    player.yaw = 0;
+    player.targetYaw = null;
+    player.pitch = 0;
+    player.onGround = false;
+    camera.up.set(0, 1, 0);
+    camera.rotation.set(0, 0, 0, 'YXZ');
+
+    sharkDistance = 16.0;
+    jetSpawnTimer = 0.6;
+
+    buildStage4Scene();
+    syncTouchUI();
+    sharkBoxEl.style.display = 'block';
+    stageBadgeEl.textContent = 'STAGE 4 / 5 ・ 深水大白鯊追擊';
+    progressTextEl.textContent = '深水逃生距離：0 / 176 公尺';
+    progressFillEl.style.width = '0%';
+    showBanner('🦈 潛入水中！身後有大白鯊！', '全速往前游進發光深水洞口，小心紅圈預警的高壓水柱！', 'red');
+  }
+
+  function updateStage4(dt) {
+    const diff = DIFFICULTY_SETTINGS[gameState.difficulty];
+    const targetZ = -176;
+
+    const sharkZ = player.pos.z + sharkDistance;
+    const newSharkZ = sharkZ - diff.sharkSpeed * dt;
+    sharkDistance = Math.max(0, newSharkZ - player.pos.z);
+
+    if (sharkMesh) {
+      sharkMesh.group.position.set(
+        player.pos.x * 0.75,
+        player.pos.y * 0.85 + 0.5,
+        player.pos.z + sharkDistance
+      );
+      sharkMesh.tailFin.rotation.y = Math.sin(gameState.elapsedTime * 14) * 0.45;
+    }
+
+    sharkTextEl.textContent = `🦈 大白鯊距離：${sharkDistance.toFixed(1)} 公尺`;
+    sharkFillEl.style.width = `${Math.max(5, Math.min(100, (1 - sharkDistance / 22) * 100))}%`;
+
+    if (sharkDistance <= 2.2) {
+      triggerGameOver('你游得太慢，被身後追上來的大白鯊一口吞掉了！');
+      return;
+    }
+
+    jetSpawnTimer += dt;
+    if (jetSpawnTimer >= diff.jetInterval) {
+      jetSpawnTimer = 0;
+      spawnWaterJet();
+    }
+
+    for (let i = waterJets.length - 1; i >= 0; i--) {
+      const jet = waterJets[i];
+      jet.timer += dt;
+      if (!jet.active && jet.timer >= 1.05) {
+        jet.active = true;
+        jet.warnRing.visible = false;
+        jet.beamMesh.visible = true;
+        sfx.playWhoosh();
+      }
+      if (jet.active) {
+        jet.beamMesh.rotation.y += 12 * dt;
+        const hit = jet.fromSide
+          ? (Math.abs(player.pos.y - jet.y) < 1.35 && Math.abs(player.pos.z - jet.z) < 1.35)
+          : (Math.abs(player.pos.x - jet.x) < 1.35 && Math.abs(player.pos.z - jet.z) < 1.35);
+        if (hit && !jet.hitPlayer) {
+          jet.hitPlayer = true;
+          player.pos.z += 7.5;
+          sharkDistance = Math.max(1.5, sharkDistance - 7.5);
+          sfx.playAlert();
+          showBanner('💦 遭高壓水柱衝擊！', '你被水柱沖退了，大白鯊逼近中！', 'red');
+        }
+      }
+      if (jet.timer >= 2.35) {
+        stage4Group.remove(jet.warnRing);
+        stage4Group.remove(jet.beamMesh);
+        waterJets.splice(i, 1);
+      }
+    }
+
+    const swam = Math.max(0, Math.min(176, -player.pos.z));
+    progressTextEl.textContent = `深水逃生距離：${Math.floor(swam)} / 176 公尺`;
+    progressFillEl.style.width = `${(swam / 176) * 100}%`;
+
+    if (player.pos.z <= targetZ) {
+      gameState.phase = 'STAGE4_REVEAL';
+      revealTimer = 0;
+      sharkBoxEl.style.display = 'none';
+      syncTouchUI();
+      sfx.playRoar();
+      showBanner('😱 等等…那不是洞口，是超大深海怪魚的嘴巴！', '巨魚閉上大嘴嚇跑大白鯊，鏡頭拉遠揭曉全貌！', 'amber');
+    }
+  }
+
+  function updateStage4Reveal(dt) {
+    revealTimer += dt;
+    if (colossalFishMesh) {
+      colossalFishMesh.lowerJaw.position.y = Math.min(-0.8, -3.5 + revealTimer * 3.5);
+      colossalFishMesh.tail.rotation.y = Math.sin(revealTimer * 4) * 0.25;
+    }
+    if (sharkMesh) {
+      sharkMesh.group.rotation.y = Math.PI;
+      sharkMesh.group.position.z += 28 * dt;
+    }
+
+    const orbitAngle = revealTimer * 1.15;
+    const camRadius = 56;
+    const fishCenter = new THREE.Vector3(0, 5.5, -202);
+    camera.position.set(
+      fishCenter.x + Math.sin(orbitAngle) * camRadius,
+      fishCenter.y + 12,
+      fishCenter.z + Math.cos(orbitAngle) * camRadius
+    );
+    camera.up.set(0, 1, 0);
+    camera.lookAt(fishCenter);
+
+    if (revealTimer >= 4.8) {
+      enterStage5();
+    }
+  }
+
+  // =========================================================
+  // 10. 第五關：巨魚腹中三定點躲避大章魚觸手 (20 波) -> 吐飛高空與客機太空結局
+  // =========================================================
+  function stepStage5Lane(delta) {
+    if (gameState.phase !== 'STAGE5') return;
+    stage5State.lane = Math.max(0, Math.min(2, stage5State.lane + delta));
+    sfx.playStep();
+  }
+
+  function buildStage5Scene() {
+    clearGroup(stage5Group);
+    stage5State.redDots = [];
+    stage5State.tentacles = [];
+
+    const ambient = new THREE.AmbientLight(0xfda4af, 0.75);
+    stage5Group.add(ambient);
+
+    const pointLight = new THREE.PointLight(0xf43f5e, 1.4, 45);
+    pointLight.position.set(0, 6, -4);
+    stage5Group.add(pointLight);
+
+    const bellyTunnel = new THREE.Mesh(
+      new THREE.CylinderGeometry(8.5, 8.5, 36, 24, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: 0x881337,
+        emissive: 0x4c0519,
+        emissiveIntensity: 0.55,
+        side: THREE.BackSide,
+        roughness: 0.65
+      })
+    );
+    bellyTunnel.rotation.x = Math.PI / 2;
+    bellyTunnel.position.set(0, 3.5, -10);
+    stage5Group.add(bellyTunnel);
+
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(13, 0.6, 28),
+      new THREE.MeshStandardMaterial({ color: 0x4c0519, roughness: 0.8 })
+    );
+    floor.position.set(0, -0.3, -8);
+    stage5Group.add(floor);
+
+    for (let i = 0; i < 3; i++) {
+      const lx = BELLY_CONFIG.laneX[i];
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.15, 1.25, 0.14, 24),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      pad.position.set(lx, 0.08, 1.6);
+      stage5Group.add(pad);
+
+      const dot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.58, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xff1e1e })
+      );
+      dot.position.set(lx, 3.4, -3.5);
+      dot.visible = false;
+      stage5Group.add(dot);
+      stage5State.redDots.push(dot);
+
+      const tentacle = new THREE.Group();
+      const arm = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.52, 0.95, 9.5, 16),
+        new THREE.MeshStandardMaterial({ color: 0x9333ea, emissive: 0x6b21a8, emissiveIntensity: 0.45 })
+      );
+      arm.position.y = 4.75;
+      tentacle.add(arm);
+
+      for (let s = 1; s <= 5; s++) {
+        const sucker = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 10, 10),
+          new THREE.MeshBasicMaterial({ color: 0xf9a8d4 })
+        );
+        sucker.position.set(0, s * 1.5, 0.72);
+        tentacle.add(sucker);
+      }
+
+      tentacle.position.set(lx, 9.5, 1.4);
+      tentacle.visible = false;
+      stage5Group.add(tentacle);
+      stage5State.tentacles.push(tentacle);
+    }
+
+    const octoHead = new THREE.Mesh(
+      new THREE.SphereGeometry(3.4, 20, 20),
+      new THREE.MeshStandardMaterial({ color: 0x7e22ce, emissive: 0x581c87, emissiveIntensity: 0.5 })
+    );
+    octoHead.scale.set(1.1, 1.35, 1.0);
+    octoHead.position.set(0, 4.2, -14);
+    stage5Group.add(octoHead);
+
+    [-1.2, 1.2].forEach((ex) => {
+      const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.48, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      eye.position.set(ex, 3.6, -10.8);
+      stage5Group.add(eye);
+    });
+  }
+
+  function enterStage5() {
+    hideAllStageGroups();
+    stage5Group.visible = true;
+    gameState.phase = 'STAGE5';
+
+    scene.background = new THREE.Color(0x2a0410);
+    scene.fog = new THREE.FogExp2(0x2a0410, 0.025);
+
+    stage5State.lane = 1;
+    stage5State.wavesCleared = 0;
+    stage5State.waveTimer = 0;
+    stage5State.wavePhase = 'IDLE';
+    stage5State.activeLanes = [];
+
+    player.pos.set(BELLY_CONFIG.laneX[1], 0, 1.6);
+    camera.up.set(0, 1, 0);
+    camera.rotation.set(-0.03, 0, 0, 'YXZ');
+
+    buildStage5Scene();
+    syncTouchUI();
+    stageBadgeEl.textContent = 'STAGE 5 / 5 ・ 巨魚腹中躲避章魚';
+    progressTextEl.textContent = `章魚觸手躲避：0 / ${BELLY_CONFIG.totalWaves} 波`;
+    progressFillEl.style.width = '0%';
+    showBanner('🐙 掉進巨魚肚子裡了！', '章魚攻勢加快！左右單格移動躲避紅點預警觸手，撐過 20 次！', 'red');
+  }
+
+  function updateStage5(dt) {
+    const diff = DIFFICULTY_SETTINGS[gameState.difficulty];
+    const targetX = BELLY_CONFIG.laneX[stage5State.lane];
+    player.pos.x += (targetX - player.pos.x) * Math.min(1, 20 * dt);
+
+    camera.position.set(player.pos.x, 1.85, 1.6);
+    camera.up.set(0, 1, 0);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(-0.03, -player.pos.x * 0.045, 0);
+
+    stage5State.waveTimer += dt;
+
+    if (stage5State.wavePhase === 'IDLE') {
+      if (stage5State.waveTimer >= diff.tentacleIdleTime) {
+        stage5State.waveTimer = 0;
+        stage5State.wavePhase = 'WARN';
+
+        const count = Math.random() < 0.62 ? 2 : 1;
+        const pool = [0, 1, 2];
+        stage5State.activeLanes = [];
+        for (let c = 0; c < count; c++) {
+          const idx = Math.floor(Math.random() * pool.length);
+          stage5State.activeLanes.push(pool.splice(idx, 1)[0]);
+        }
+
+        // 若玩家在最左(0)或最右(2)側，且章魚同時鎖定該側與中間(1)迫使連續雙格閃避，給予 +0.16s 反應緩衝確保不無解
+        const needsDoubleStep =
+          (stage5State.lane === 0 && stage5State.activeLanes.includes(0) && stage5State.activeLanes.includes(1)) ||
+          (stage5State.lane === 2 && stage5State.activeLanes.includes(2) && stage5State.activeLanes.includes(1));
+        stage5State.currentWarnDuration = diff.tentacleWarnTime + (needsDoubleStep ? 0.16 : 0);
+
+        stage5State.activeLanes.forEach((l) => {
+          stage5State.redDots[l].visible = true;
+        });
+        sfx.playAlert();
+      }
+    } else if (stage5State.wavePhase === 'WARN') {
+      const pulse = 0.85 + Math.sin(stage5State.waveTimer * 32) * 0.35;
+      stage5State.activeLanes.forEach((l) => {
+        stage5State.redDots[l].scale.set(pulse, pulse, pulse);
+      });
+
+      if (stage5State.waveTimer >= stage5State.currentWarnDuration) {
+        stage5State.waveTimer = 0;
+        stage5State.wavePhase = 'STRIKE';
+        sfx.playTentacle();
+        stage5State.activeLanes.forEach((l) => {
+          stage5State.redDots[l].visible = false;
+          stage5State.tentacles[l].visible = true;
+          stage5State.tentacles[l].position.y = 7.5;
+        });
+
+        if (stage5State.activeLanes.includes(stage5State.lane)) {
+          triggerGameOver('你沒躲開紅點預警的大章魚觸手重擊！');
+          return;
+        }
+      }
+    } else if (stage5State.wavePhase === 'STRIKE') {
+      const slamProgress = Math.min(1, stage5State.waveTimer / 0.07);
+      stage5State.activeLanes.forEach((l) => {
+        stage5State.tentacles[l].position.y = 7.5 * (1 - slamProgress);
+      });
+
+      // 觸手重擊停留期間持續判定碰撞，避免在觸手收回前踏入卻未受傷
+      if (stage5State.activeLanes.includes(stage5State.lane)) {
+        triggerGameOver('你撞上了尚未收回的大章魚觸手！');
+        return;
+      }
+
+      if (stage5State.waveTimer >= diff.tentacleStrikeTime) {
+        stage5State.waveTimer = 0;
+        stage5State.wavePhase = 'IDLE';
+        stage5State.activeLanes.forEach((l) => {
+          stage5State.tentacles[l].visible = false;
+          stage5State.tentacles[l].position.y = 9.5;
+        });
+
+        stage5State.wavesCleared += 1;
+        const pct = (stage5State.wavesCleared / BELLY_CONFIG.totalWaves) * 100;
+        progressTextEl.textContent = `章魚觸手躲避：${stage5State.wavesCleared} / ${BELLY_CONFIG.totalWaves} 波`;
+        progressFillEl.style.width = `${pct}%`;
+
+        if (stage5State.wavesCleared >= BELLY_CONFIG.totalWaves) {
+          enterStage5SpitCutscene();
+        }
+      }
+    }
+  }
+
+  // =========================================================
+  // 11. 過場演出：巨魚把人吐到高空 -> 客機就座 -> 第三視角章魚抓飛機飛向太空
+  // =========================================================
+  function createAirlinerMesh() {
+    const g = new THREE.Group();
+    const fuseMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.45 });
+    const blueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.4 });
+    const winMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+    const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 24, 24), fuseMat);
+    fuselage.rotation.x = Math.PI / 2;
+    g.add(fuselage);
+
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(2.3, 20, 20), fuseMat);
+    nose.scale.set(1, 1, 1.8);
+    nose.position.z = -12;
+    g.add(nose);
+
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(2.34, 2.34, 22, 24), blueMat);
+    stripe.rotation.x = Math.PI / 2;
+    stripe.position.y = -0.35;
+    g.add(stripe);
+
+    const wings = new THREE.Mesh(new THREE.BoxGeometry(28, 0.35, 4.2), fuseMat);
+    wings.position.set(0, -0.3, -1);
+    g.add(wings);
+
+    const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.2, 3.6), blueMat);
+    tailFin.position.set(0, 3.2, 10.2);
+    g.add(tailFin);
+
+    for (let wz = -8; wz <= 7; wz += 1.5) {
+      [-2.28, 2.28].forEach((wx) => {
+        const w = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.38, 0.28), winMat);
+        w.position.set(wx, 0.55, wz);
+        g.add(w);
+      });
+    }
+
+    return g;
+  }
+
+  function enterStage5SpitCutscene() {
+    gameState.phase = 'STAGE5_SPIT';
+    stage5State.spitTimer = 0;
+    syncTouchUI();
+    sfx.playRoar();
+    sfx.playWhoosh();
+    stageBadgeEl.textContent = 'CINEMATIC ・ 巨魚噴射升空';
+    progressTextEl.textContent = '巨魚肚子劇痛！把你噴向萬米高空！';
+    progressFillEl.style.width = '100%';
+    showBanner('🤮 巨魚受不了把你吐出去了！', '衝破海面直飛萬米高空客機！', 'amber');
+
+    stage4Group.visible = true;
+    if (colossalFishMesh) {
+      colossalFishMesh.group.position.set(0, 2, 0);
+      colossalFishMesh.group.rotation.set(Math.PI / 2, 0, 0);
+      colossalFishMesh.lowerJaw.position.y = -5.5;
+    }
+    if (sharkMesh) sharkMesh.group.visible = false;
+  }
+
+  function updateStage5SpitCutscene(dt) {
+    stage5State.spitTimer += dt;
+    const t = stage5State.spitTimer;
+
+    if (t < 1.2) {
+      stage5Group.visible = true;
+      stage4Group.visible = false;
+      camera.position.set(Math.sin(t * 35) * 0.35, 1.9, 1.6 - t * 14);
+      camera.up.set(0, 1, 0);
+      camera.rotation.set(0.15, 0, 0, 'YXZ');
+    } else if (t < 4.2) {
+      stage5Group.visible = false;
+      stage4Group.visible = true;
+      scene.background = new THREE.Color(0x0284c7);
+      scene.fog = new THREE.FogExp2(0x38bdf8, 0.0025);
+      const climbY = 18 + (t - 1.2) * 48;
+      camera.position.set(0, climbY, 14);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(0, 2, 0);
+    } else if (t < 6.8) {
+      const lookT = (t - 4.2) / 2.6;
+      camera.position.set(0, 162 + lookT * 40, 14 - lookT * 20);
+      camera.up.set(0, 1, 0);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(-1.1 + lookT * 1.15, 0, 0);
+    } else {
+      enterFinale();
+    }
+  }
+
+  function enterFinale() {
+    hideAllStageGroups();
+    clearGroup(finaleGroup);
+    finaleGroup.visible = true;
+    gameState.phase = 'FINALE';
+    finaleState.timer = 0;
+
+    scene.background = new THREE.Color(0x38bdf8);
+    scene.fog = new THREE.FogExp2(0x38bdf8, 0.0018);
+
+    const ambient = new THREE.AmbientLight(0xffffff, 1.0);
+    finaleGroup.add(ambient);
+
+    const cabinInterior = new THREE.Group();
+    const cabinTube = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.6, 2.6, 22, 24, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, side: THREE.BackSide, roughness: 0.4 })
+    );
+    cabinTube.rotation.x = Math.PI / 2;
+    cabinInterior.add(cabinTube);
+
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.6 });
+    for (let sz = -6; sz <= 6; sz += 2.2) {
+      [-1.4, 1.4].forEach((sx) => {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 0.9), seatMat);
+        seat.position.set(sx, -1.1, sz);
+        cabinInterior.add(seat);
+      });
+    }
+    finaleGroup.add(cabinInterior);
+    finaleState.cabinInterior = cabinInterior;
+
+    const spaceRig = new THREE.Group();
+    spaceRig.visible = false;
+    finaleGroup.add(spaceRig);
+    finaleState.spaceRig = spaceRig;
+
+    const airliner = createAirlinerMesh();
+    spaceRig.add(airliner);
+    finaleState.airliner = airliner;
+
+    const octoGroup = new THREE.Group();
+    const octoMantle = new THREE.Mesh(
+      new THREE.SphereGeometry(4.6, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0x9333ea, emissive: 0x6b21a8, emissiveIntensity: 0.45, roughness: 0.35 })
+    );
+    octoMantle.scale.set(1.0, 1.45, 1.0);
+    octoMantle.position.set(0, -4.8, 1.5);
+    octoGroup.add(octoMantle);
+
+    [-1.6, 1.6].forEach((ex) => {
+      const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.62, 14, 14),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      eye.position.set(ex, -3.2, -2.5);
+      octoGroup.add(eye);
+    });
+
+    finaleState.tentacleArms = [];
+    for (let a = 0; a < 8; a++) {
+      const side = a % 2 === 0 ? 1 : -1;
+      const zOff = -5 + Math.floor(a / 2) * 3.4;
+      const arm = new THREE.Mesh(
+        new THREE.TorusGeometry(2.65, 0.45, 12, 24, Math.PI * 1.15),
+        new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 0.35 })
+      );
+      arm.position.set(0, 0, zOff);
+      arm.rotation.z = side > 0 ? -0.3 : Math.PI - 0.85;
+      octoGroup.add(arm);
+      finaleState.tentacleArms.push(arm);
+    }
+
+    spaceRig.add(octoGroup);
+    finaleState.spaceOctopus = octoGroup;
+
+    const starGeo = new THREE.BufferGeometry();
+    const starVerts = [];
+    for (let s = 0; s < 900; s++) {
+      starVerts.push(
+        (Math.random() - 0.5) * 420,
+        (Math.random() - 0.5) * 420,
+        (Math.random() - 0.5) * 420
+      );
+    }
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
+    const stars = new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({ color: 0xffffff, size: 1.35, transparent: true, opacity: 0 })
+    );
+    finaleGroup.add(stars);
+    finaleState.stars = stars;
+
+    const moon = new THREE.Mesh(
+      new THREE.SphereGeometry(14, 28, 28),
+      new THREE.MeshStandardMaterial({ color: 0xfef9c3, emissive: 0xfde047, emissiveIntensity: 0.35 })
+    );
+    moon.position.set(-48, 42, -130);
+    finaleGroup.add(moon);
+
+    const saturn = new THREE.Group();
+    const planet = new THREE.Mesh(
+      new THREE.SphereGeometry(11, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 })
+    );
+    const saturnRing = new THREE.Mesh(
+      new THREE.RingGeometry(14, 21, 36),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+    );
+    saturnRing.rotation.x = Math.PI / 2.6;
+    saturn.add(planet, saturnRing);
+    saturn.position.set(55, 58, -155);
+    finaleGroup.add(saturn);
+
+    stageBadgeEl.textContent = 'FINALE ・ 客機與太空章魚';
+    progressTextEl.textContent = '飛進客機坐下 → 飛向宇宙！';
+    progressFillEl.style.width = '100%';
+    showBanner('✈️ 順利飛進高空客機！', '在座位坐下後，窗外竟然出現了巨型大章魚...', 'cyan');
+  }
+
+  function updateFinale(dt) {
+    finaleState.timer += dt;
+    const t = finaleState.timer;
+
+    if (t < 2.4) {
+      const p = Math.min(1, t / 1.8);
+      camera.position.set(p * 1.45, 0.4 - p * 0.75, 2.5 - p * 2.5);
+      camera.up.set(0, 1, 0);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(0, -p * 1.15, 0);
+    } else if (t < 8.6) {
+      finaleState.cabinInterior.visible = false;
+      finaleState.spaceRig.visible = true;
+
+      const spaceP = Math.min(1, (t - 2.4) / 5.5);
+      const skyColor = new THREE.Color(0x38bdf8).lerp(new THREE.Color(0x030712), spaceP);
+      scene.background = skyColor;
+      scene.fog = new THREE.FogExp2(skyColor.getHex(), 0.0018 * (1 - spaceP));
+      if (finaleState.stars) finaleState.stars.material.opacity = spaceP;
+
+      finaleState.spaceRig.rotation.x = 0.25 + spaceP * 0.42;
+      finaleState.spaceRig.position.y = spaceP * 26;
+      finaleState.spaceRig.position.z = -spaceP * 32;
+
+      finaleState.tentacleArms.forEach((arm, idx) => {
+        arm.scale.setScalar(1 + Math.sin(t * 7 + idx) * 0.04);
+      });
+
+      const rigPos = finaleState.spaceRig.position;
+      camera.position.set(
+        rigPos.x + 22 - spaceP * 4,
+        rigPos.y + 8,
+        rigPos.z + 24
+      );
+      camera.up.set(0, 1, 0);
+      camera.lookAt(rigPos.x, rigPos.y + 1, rigPos.z - 4);
+    } else {
+      triggerVictory();
+    }
+  }
+
+  // =========================================================
+  // 12. 第一人稱物理移動與碰撞更新
+  // =========================================================
+  function updatePlayerMovement(dt) {
+    if (!['STAGE1', 'STAGE2', 'STAGE3', 'STAGE4'].includes(gameState.phase)) return;
+    if (gameState.phase === 'STAGE1' && player.electrocutedTimer > 0) return;
+    if (gameState.phase === 'STAGE3' && player.splashed) return;
+
+    const isSprinting = !!(keys['ShiftLeft'] || keys['ShiftRight'] || touchInput.sprint);
+    const jumpPressed = !!(keys['Space'] || touchInput.jump);
+
+    let forwardInput = 0;
+    let rightInput = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) forwardInput += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) forwardInput -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) rightInput += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) rightInput -= 1;
+
+    forwardInput -= touchInput.moveZ;
+    rightInput += touchInput.moveX;
+
+    const inputLen = Math.hypot(forwardInput, rightInput);
+    if (inputLen > 1) {
+      forwardInput /= inputLen;
+      rightInput /= inputLen;
+    }
+
+    const sinY = Math.sin(player.yaw);
+    const cosY = Math.cos(player.yaw);
+    const wishX = -sinY * forwardInput + cosY * rightInput;
+    const wishZ = -cosY * forwardInput - sinY * rightInput;
+
+    if (gameState.phase === 'STAGE1') {
+      const moveSpeed = isSprinting ? 10.6 : 7.4;
+      player.pos.x += wishX * moveSpeed * dt;
+      player.pos.z += wishZ * moveSpeed * dt;
+
+      if (jumpPressed && player.onGround) {
+        player.vel.y = 7.8;
+        player.onGround = false;
+        sfx.playJump();
+      }
+      player.vel.y -= 21 * dt;
+      player.pos.y += player.vel.y * dt;
+      if (player.pos.y <= 0) {
+        player.pos.y = 0;
+        player.vel.y = 0;
+        player.onGround = true;
+      }
+
+      player.pos.x = Math.max(-ROAD_CONFIG.halfWidth, Math.min(ROAD_CONFIG.halfWidth, player.pos.x));
+      player.pos.z = Math.min(ROAD_CONFIG.startZ + 4, player.pos.z);
+
+      if (player.pos.z < -39.8 && Math.abs(player.pos.x) > 5.4) {
+        player.pos.z = -39.8;
+      }
+    } else if (gameState.phase === 'STAGE2') {
+      const moveSpeed = isSprinting ? 9.2 : 6.6;
+      const nextX = player.pos.x + wishX * moveSpeed * dt;
+      const nextZ = player.pos.z + wishZ * moveSpeed * dt;
+
+      const {
+        totalFloors, floorHeight, halfWidth, dividerHalfWidth, frontZ, backZ, stairStartZ, stairEndZ
+      } = STAIR_CONFIG;
+      const pad = 0.42;
+
+      let clampedX = Math.max(-halfWidth + pad, Math.min(halfWidth - pad, nextX));
+      let clampedZ = Math.max(backZ + pad, Math.min(frontZ - pad, nextZ));
+
+      if (clampedZ > stairEndZ - 0.15 && clampedZ < stairStartZ + 0.15) {
+        if (Math.abs(clampedX) < dividerHalfWidth + pad) {
+          if (player.pos.x >= 0) {
+            clampedX = dividerHalfWidth + pad;
+          } else {
+            clampedX = -(dividerHalfWidth + pad);
+          }
+        }
+      }
+
+      // 1F 大廳左側封閉阻擋
+      if (player.pos.y < 2.2 && clampedX < 0 && clampedZ < stairStartZ + pad) {
+        clampedZ = stairStartZ + pad;
+      }
+
+      // 10F 天台左側無向上階梯，阻擋踏入樓梯井避免跌落
+      const topFloorY = (totalFloors - 1) * floorHeight;
+      if (player.pos.y >= topFloorY - 0.8 && clampedX < 0 && clampedZ > stairEndZ - pad) {
+        clampedZ = stairEndZ - pad;
+      }
+
+      player.pos.x = clampedX;
+      player.pos.z = clampedZ;
+
+      const groundY = getStairGroundHeight(player.pos.x, player.pos.z, player.pos.y);
+
+      if (jumpPressed && player.onGround) {
+        player.vel.y = 7.4;
+        player.onGround = false;
+        sfx.playJump();
+      }
+      player.vel.y -= 21 * dt;
+      player.pos.y += player.vel.y * dt;
+
+      if (player.pos.y <= groundY) {
+        player.pos.y = groundY;
+        player.vel.y = 0;
+        player.onGround = true;
+      }
+    } else if (gameState.phase === 'STAGE3') {
+      if (!player.inPipe) {
+        const walkSpeed = isSprinting ? 8.5 : 6.0;
+        player.pos.x += wishX * walkSpeed * dt;
+        player.pos.z += wishZ * walkSpeed * dt;
+        player.pos.x = Math.max(-8.5, Math.min(8.5, player.pos.x));
+        player.pos.z = Math.min(15.2, player.pos.z);
+
+        if (player.pos.z < 6.2) {
+          player.inPipe = true;
+          player.onGround = false;
+          player.pitch = -0.85;
+          showBanner('🪂 縱身躍入巨型管道！', '左右移動躲避旋轉雷射與電漿環，按減速鍵可減緩下墜！', 'amber');
+        }
+      } else {
+        const steerSpeed = 14.5;
+        player.pos.x += wishX * steerSpeed * dt;
+        player.pos.z += wishZ * steerSpeed * dt;
+
+        const maxR = PIPE_CONFIG.radius - 0.85;
+        const r = Math.hypot(player.pos.x, player.pos.z);
+        if (r > maxR) {
+          player.pos.x = (player.pos.x / r) * maxR;
+          player.pos.z = (player.pos.z / r) * maxR;
+        }
+
+        const baseFall = DIFFICULTY_SETTINGS[gameState.difficulty].pipeFallSpeed;
+        const fallSpeed = jumpPressed ? baseFall * 0.52 : (isSprinting ? baseFall * 1.48 : baseFall);
+        player.pos.y -= fallSpeed * dt;
+      }
+    } else if (gameState.phase === 'STAGE4') {
+      const swimSpeed = isSprinting ? 14.5 : 10.6;
+      player.pos.x += wishX * swimSpeed * dt;
+      player.pos.z += wishZ * swimSpeed * dt;
+
+      let swimY = Math.sin(player.pitch) * forwardInput * swimSpeed * 0.85;
+      if (jumpPressed) swimY += 7.5;
+      player.pos.y += swimY * dt;
+
+      player.pos.x = Math.max(-10.5, Math.min(10.5, player.pos.x));
+      player.pos.y = Math.max(1.2, Math.min(11.5, player.pos.y));
+      player.pos.z = Math.min(8, player.pos.z);
+    }
+
+    if (inputLen > 0.2 && player.onGround && ['STAGE1', 'STAGE2'].includes(gameState.phase)) {
+      player.stepTimer += dt * (isSprinting ? 1.4 : 1.0);
+      if (player.stepTimer >= 0.34) {
+        player.stepTimer = 0;
+        sfx.playStep();
+      }
+    }
+
+    camera.position.set(player.pos.x, player.pos.y + player.eyeHeight, player.pos.z);
+    camera.up.set(0, 1, 0);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+    camera.rotation.z = 0;
+  }
+
+  // =========================================================
+  // 13. 主遊戲迴圈
+  // =========================================================
+  buildStage1Scene();
+  stage1Group.visible = true;
+
+  let lastTime = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    if (gameState.phase === 'MENU') {
+      gameState.menuOrbitAngle += dt * 0.25;
+      camera.position.set(
+        Math.sin(gameState.menuOrbitAngle) * 28,
+        14,
+        24 + Math.cos(gameState.menuOrbitAngle) * 16
+      );
+      camera.up.set(0, 1, 0);
+      camera.lookAt(0, 2, -6);
+      renderer.render(scene, camera);
+      return;
+    }
+
+    if (!['GAMEOVER', 'VICTORY'].includes(gameState.phase)) {
+      gameState.elapsedTime += dt;
+    }
+
+    updatePlayerMovement(dt);
+
+    if (gameState.phase === 'STAGE1') {
+      updateStage1(dt);
+    } else if (gameState.phase === 'STAGE2') {
+      updateStage2(dt);
+    } else if (gameState.phase === 'STAGE3') {
+      updateStage3(dt);
+    } else if (gameState.phase === 'STAGE4') {
+      updateStage4(dt);
+    } else if (gameState.phase === 'STAGE4_REVEAL') {
+      updateStage4Reveal(dt);
+    } else if (gameState.phase === 'STAGE5') {
+      updateStage5(dt);
+    } else if (gameState.phase === 'STAGE5_SPIT') {
+      updateStage5SpitCutscene(dt);
+    } else if (gameState.phase === 'FINALE') {
+      updateFinale(dt);
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
