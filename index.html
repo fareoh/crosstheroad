@@ -93,7 +93,7 @@
     margin-bottom: 4px;
   }
   #shark-fill {
-    width: 15%;
+    width: 10%;
     height: 100%;
     background: linear-gradient(90deg, #ef4444, #f97316);
   }
@@ -369,7 +369,7 @@
     <div id="progress-text">過馬路進度：0 / 72 公尺</div>
     <div class="bar-bg"><div id="progress-fill"></div></div>
     <div id="shark-warning-box">
-      <div id="shark-text">🦈 大白鯊距離：28.0 公尺</div>
+      <div id="shark-text">🦈 大白鯊距離：45.0 公尺</div>
       <div class="bar-bg"><div id="shark-fill"></div></div>
     </div>
   </div>
@@ -578,15 +578,16 @@
   const DIFFICULTY_SETTINGS = {
     EASY: {
       label: '簡單模式',
-      roadSpeedMult: 0.9,
-      roadSpawnInterval: 0.42,
-      rogueChance: 0.16,
-      stairItemSpeed: 7.8,
-      stairSpawnInterval: 1.15,    // 提高樓梯掉落物生成頻率
-      maxStairObstacles: 6,        // 允許樓梯間連續滾落多顆掉落物
+      roadSpeedMult: 0.92,
+      roadSpawnInterval: 0.34,
+      rogueChance: 0.35,           // 馬路暴衝跑車機率提高
+      roadHazardInterval: 0.85,    // 馬路高空落物隨機事件頻率提高
+      roadDoubleHazardChance: 0.42,
+      stairItemSpeed: 7.6,
+      stairSpawnInterval: 1.45,
       pipeFallSpeed: 24,
-      sharkSpeed: 8.2,             // 降低第四關大白鯊追擊速度
-      sharkInitialDistance: 28.0,  // 剛入水時拉遠與大白鯊的初始距離
+      sharkSpeed: 5.8,             // 第四關鯊魚速度再降低
+      sharkInitialDistance: 45.0,  // 第四關剛入水與鯊魚距離再拉遠
       jetInterval: 1.85,
       tentacleIdleTime: 0.24,
       tentacleWarnTime: 0.72,
@@ -595,14 +596,15 @@
     HARD: {
       label: '困難模式',
       roadSpeedMult: 1.25,
-      roadSpawnInterval: 0.26,
-      rogueChance: 0.28,
-      stairItemSpeed: 10.2,
-      stairSpawnInterval: 0.85,    // 困難模式更高頻率掉落物
-      maxStairObstacles: 8,
+      roadSpawnInterval: 0.21,
+      rogueChance: 0.50,           // 困難模式暴衝跑車機率同步提高
+      roadHazardInterval: 0.55,    // 困難模式高空落物更頻繁
+      roadDoubleHazardChance: 0.58,
+      stairItemSpeed: 9.8,
+      stairSpawnInterval: 1.15,
       pipeFallSpeed: 31,
-      sharkSpeed: 10.2,            // 困難模式亦同步降低鯊魚速度
-      sharkInitialDistance: 26.0,  // 困難模式剛入水也拉遠距離
+      sharkSpeed: 7.4,             // 困難模式鯊魚速度亦再降低
+      sharkInitialDistance: 40.0,  // 困難模式初始距離亦再拉遠
       jetInterval: 1.25,
       tentacleIdleTime: 0.18,
       tentacleWarnTime: 0.56,
@@ -617,7 +619,8 @@
     roadStartZ: 36,
     roadEndZ: -36,
     length: 72,
-    halfWidth: 18.5
+    halfWidth: 18.5,
+    secretDoorZ: 45.2            // 出生地正後方數公尺的隱藏捷徑位置
   };
 
   // 第二關：10 層樓迴轉樓梯設定
@@ -679,10 +682,12 @@
   let roadHazardTimer = 0;
 
   let stairObstacles = [];
-  let stairSpawnTimer = 0;
-  const stairSpawnBalancer = {
-    kindBag: [],
-    lastSideOuter: false
+  const stairFloorManager = {
+    quotas: new Array(10).fill(0),       // 索引 1..9 對應各層樓梯目標掉落物數量 (0~2)
+    cooldowns: new Array(10).fill(0),
+    rerollTimers: new Array(10).fill(0),
+    lastOuterByFloor: new Array(10).fill(false),
+    kindBag: []
   };
 
   let pipeObstacles = [];
@@ -690,7 +695,7 @@
   let splashRipples = [];
 
   let sharkMesh = null;
-  let sharkDistance = 28.0;
+  let sharkDistance = 45.0;
   let waterJets = [];
   let jetSpawnTimer = 0;
   let colossalFishMesh = null;
@@ -1541,8 +1546,8 @@
   }
 
   function spawnFallingHazard() {
-    const targetX = Math.max(-16.5, Math.min(16.5, player.pos.x + (Math.random() - 0.5) * 12));
-    const targetZ = Math.max(ROAD_CONFIG.roadEndZ + 2, Math.min(ROAD_CONFIG.roadStartZ - 2, player.pos.z - 3 + (Math.random() - 0.5) * 10));
+    const targetX = Math.max(-16.5, Math.min(16.5, player.pos.x + (Math.random() - 0.5) * 14));
+    const targetZ = Math.max(ROAD_CONFIG.roadEndZ + 2, Math.min(ROAD_CONFIG.roadStartZ - 2, player.pos.z - 2.5 + (Math.random() - 0.5) * 12));
 
     const warn = new THREE.Mesh(
       new THREE.RingGeometry(0.4, 1.65, 24),
@@ -1569,20 +1574,49 @@
     roadHazards = [];
 
     const roadMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(96, 94),
+      new THREE.PlaneGeometry(96, 102),
       new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 })
     );
     roadMesh.rotation.x = -Math.PI / 2;
     stage1Group.add(roadMesh);
 
     const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 });
-    const startWalk = new THREE.Mesh(new THREE.BoxGeometry(96, 0.25, 10), sidewalkMat);
-    startWalk.position.set(0, 0.12, 41);
+    const startWalk = new THREE.Mesh(new THREE.BoxGeometry(96, 0.25, 13), sidewalkMat);
+    startWalk.position.set(0, 0.12, 42.5);
     stage1Group.add(startWalk);
 
     const endWalk = new THREE.Mesh(new THREE.BoxGeometry(96, 0.25, 12), sidewalkMat);
     endWalk.position.set(0, 0.12, -42);
     stage1Group.add(endWalk);
+
+    // 出生地正後方數公尺的低調暗色建築與無標示隱藏門洞
+    const rearWallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+    const rearLeftWall = new THREE.Mesh(new THREE.BoxGeometry(22, 12, 3), rearWallMat);
+    rearLeftWall.position.set(-12.6, 6, 47.2);
+    stage1Group.add(rearLeftWall);
+
+    const rearRightWall = new THREE.Mesh(new THREE.BoxGeometry(22, 12, 3), rearWallMat);
+    rearRightWall.position.set(12.6, 6, 47.2);
+    stage1Group.add(rearRightWall);
+
+    const rearLintel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 8.2, 3), rearWallMat);
+    rearLintel.position.set(0, 7.9, 47.2);
+    stage1Group.add(rearLintel);
+
+    const darkFrameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, metalness: 0.4 });
+    const leftJamb = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.8, 0.4), darkFrameMat);
+    leftJamb.position.set(-1.55, 1.9, 45.65);
+    const rightJamb = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.8, 0.4), darkFrameMat);
+    rightJamb.position.set(1.55, 1.9, 45.65);
+    const topJamb = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.25, 0.4), darkFrameMat);
+    topJamb.position.set(0, 3.8, 45.65);
+    const recessVoid = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.0, 3.7),
+      new THREE.MeshBasicMaterial({ color: 0x030712 })
+    );
+    recessVoid.rotation.y = Math.PI;
+    recessVoid.position.set(0, 1.85, 45.75);
+    stage1Group.add(leftJamb, rightJamb, topJamb, recessVoid);
 
     const greenStrip = new THREE.Mesh(
       new THREE.PlaneGeometry(26.0, ROAD_CONFIG.length),
@@ -1641,8 +1675,8 @@
     doorSign.position.set(0, 6.8, -40.3);
     stage1Group.add(doorSign);
 
-    for (let i = 0; i < 24; i++) {
-      const bx = (Math.random() - 0.5) * 25.0;
+    for (let i = 0; i < 36; i++) {
+      const bx = (Math.random() - 0.5) * 26.0;
       const bz = ROAD_CONFIG.roadEndZ + 4 + Math.random() * (ROAD_CONFIG.length - 8);
       const bat = createBatteryMesh();
       bat.group.position.set(bx, 0, bz);
@@ -1656,9 +1690,10 @@
       });
     }
 
+    const diff = DIFFICULTY_SETTINGS[gameState.difficulty];
     for (let lane = 0; lane < ROAD_CONFIG.laneZ.length; lane++) {
-      spawnVehicle(lane, -36 + Math.random() * 24, false);
-      spawnVehicle(lane, 12 + Math.random() * 26, false);
+      spawnVehicle(lane, -36 + Math.random() * 24, Math.random() < diff.rogueChance);
+      spawnVehicle(lane, 12 + Math.random() * 26, Math.random() < diff.rogueChance);
     }
   }
 
@@ -1683,7 +1718,7 @@
     camera.rotation.set(0, 0, 0, 'YXZ');
 
     roadSpawnTimer = 0;
-    roadHazardTimer = 1.2;
+    roadHazardTimer = 0.4;
 
     buildStage1Scene();
     syncTouchUI();
@@ -1691,7 +1726,7 @@
     stageBadgeEl.textContent = 'STAGE 1 / 5 ・ 十二線道死神馬路';
     progressTextEl.textContent = `過馬路進度：0 / ${ROAD_CONFIG.length} 公尺`;
     progressFillEl.style.width = '0%';
-    showBanner('🚦 橫越十二線道狂飆車陣！', '密集車陣來襲！避開車輛、高空冷氣與黃色漏電電池，衝進對面大樓！', 'cyan');
+    showBanner('🚦 橫越十二線道狂飆車陣！', '隨機落物與暴衝跑車頻繁來襲！避開危險衝進對面大樓！', 'cyan');
   }
 
   function updateStage1(dt) {
@@ -1712,6 +1747,12 @@
       return;
     }
 
+    // 檢查是否進入出生地正後方數公尺的隱藏捷徑，直接跳至章魚關卡
+    if (player.pos.z >= 44.5 && Math.abs(player.pos.x) <= 1.6) {
+      enterStage5();
+      return;
+    }
+
     const diff = DIFFICULTY_SETTINGS[gameState.difficulty];
     roadSpawnTimer += dt;
     if (roadSpawnTimer >= diff.roadSpawnInterval) {
@@ -1725,9 +1766,12 @@
     }
 
     roadHazardTimer += dt;
-    if (roadHazardTimer >= 2.2) {
+    if (roadHazardTimer >= diff.roadHazardInterval) {
       roadHazardTimer = 0;
       spawnFallingHazard();
+      if (Math.random() < diff.roadDoubleHazardChance) {
+        spawnFallingHazard();
+      }
     }
 
     for (let i = vehicles.length - 1; i >= 0; i--) {
@@ -1807,7 +1851,7 @@
   }
 
   // =========================================================
-  // 7. 第二關：精緻 10 層樓迴轉樓梯間
+  // 7. 第二關：精緻 10 層樓迴轉樓梯間（每層隨機 0~2 個且分散出現）
   // =========================================================
   function getStairGroundHeight(x, z, currentY) {
     const {
@@ -1877,16 +1921,16 @@
   }
 
   function drawBalancedStairItemKind() {
-    if (stairSpawnBalancer.kindBag.length === 0) {
-      stairSpawnBalancer.kindBag = [0, 1, 2, 3];
-      for (let i = stairSpawnBalancer.kindBag.length - 1; i > 0; i--) {
+    if (stairFloorManager.kindBag.length === 0) {
+      stairFloorManager.kindBag = [0, 1, 2, 3];
+      for (let i = stairFloorManager.kindBag.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
-        const tmp = stairSpawnBalancer.kindBag[i];
-        stairSpawnBalancer.kindBag[i] = stairSpawnBalancer.kindBag[j];
-        stairSpawnBalancer.kindBag[j] = tmp;
+        const tmp = stairFloorManager.kindBag[i];
+        stairFloorManager.kindBag[i] = stairFloorManager.kindBag[j];
+        stairFloorManager.kindBag[j] = tmp;
       }
     }
-    return stairSpawnBalancer.kindBag.pop();
+    return stairFloorManager.kindBag.pop();
   }
 
   function createAbsurdStairItemMesh() {
@@ -1939,47 +1983,70 @@
     return { group, radius };
   }
 
-  function spawnStairObstacle() {
-    const diff = DIFFICULTY_SETTINGS[gameState.difficulty];
-    if (stairObstacles.length >= diff.maxStairObstacles) return;
-
-    const { floorHeight, stairEndZ, dividerHalfWidth, flightWidth } = STAIR_CONFIG;
+  function spawnStairObstacleOnFloor(flight, progressRatio = 0, forceOuter = null) {
+    const { floorHeight, stairStartZ, stairEndZ, dividerHalfWidth, flightWidth } = STAIR_CONFIG;
+    const spanZ = stairStartZ - stairEndZ;
+    const isOddFlight = flight % 2 === 1;
     const built = createAbsurdStairItemMesh();
 
-    stairSpawnBalancer.lastSideOuter = !stairSpawnBalancer.lastSideOuter;
-    const minOff = 0.75;
+    const useOuter = forceOuter !== null ? forceOuter : !stairFloorManager.lastOuterByFloor[flight];
+    stairFloorManager.lastOuterByFloor[flight] = useOuter;
+
+    const minOff = 0.78;
     const maxOff = flightWidth - 0.85;
     const midOff = (minOff + maxOff) / 2;
-    const laneOffset = stairSpawnBalancer.lastSideOuter
-      ? (midOff + 0.2 + Math.random() * (maxOff - midOff - 0.2))
-      : (minOff + Math.random() * (midOff - minOff - 0.2));
+    const laneOffset = useOuter
+      ? (midOff + 0.25 + Math.random() * (maxOff - midOff - 0.25))
+      : (minOff + Math.random() * (midOff - minOff - 0.25));
 
-    const startX = dividerHalfWidth + laneOffset;
-    const startY = 9 * floorHeight;
-    built.group.position.set(startX, startY + built.radius, stairEndZ);
+    const startX = (isOddFlight ? 1 : -1) * (dividerHalfWidth + laneOffset);
+    const startZ = isOddFlight
+      ? (stairEndZ + progressRatio * spanZ)
+      : (stairStartZ - progressRatio * spanZ);
+    const startY = (flight - 1) * floorHeight + (1 - progressRatio) * floorHeight;
+
+    built.group.position.set(startX, startY + built.radius, startZ);
     stage2Group.add(built.group);
 
     stairObstacles.push({
       mesh: built.group,
       radius: built.radius,
-      flight: 9,
+      flight,
       mode: 'FLIGHT',
       x: startX,
-      z: stairEndZ,
+      z: startZ,
       y: startY,
       uAngle: 0,
-      uRadius: startX,
-      uRadiusZ: Math.min(startX, 3.2 - built.radius - 0.12),
-      uCenterZ: STAIR_CONFIG.stairStartZ,
-      uDirSign: 1
+      uRadius: Math.abs(startX),
+      uRadiusZ: Math.min(Math.abs(startX), 3.2 - built.radius - 0.12),
+      uCenterZ: isOddFlight ? stairStartZ : stairEndZ,
+      uDirSign: isOddFlight ? 1 : -1
     });
+  }
+
+  function initStairFloorDistribution() {
+    for (let f = 1; f < STAIR_CONFIG.totalFloors; f++) {
+      const count = Math.floor(Math.random() * 3); // 每層隨機 0~2 個
+      stairFloorManager.quotas[f] = count;
+      stairFloorManager.rerollTimers[f] = 4.0 + Math.random() * 4.0;
+      stairFloorManager.cooldowns[f] = 0.6 + Math.random() * 1.4;
+
+      if (count === 1) {
+        const firstOuter = Math.random() < 0.5;
+        spawnStairObstacleOnFloor(f, 0.25 + Math.random() * 0.45, firstOuter);
+      } else if (count === 2) {
+        // 兩個掉落物分散在上下半段且內外道交錯，避免集中
+        const firstOuter = Math.random() < 0.5;
+        spawnStairObstacleOnFloor(f, 0.12 + Math.random() * 0.2, firstOuter);
+        spawnStairObstacleOnFloor(f, 0.62 + Math.random() * 0.22, !firstOuter);
+      }
+    }
   }
 
   function buildStage2Scene() {
     clearGroup(stage2Group);
     stairObstacles = [];
-    stairSpawnBalancer.kindBag = [];
-    stairSpawnBalancer.lastSideOuter = false;
+    stairFloorManager.kindBag = [];
 
     const {
       totalFloors, floorHeight, totalWidth, halfWidth,
@@ -2229,14 +2296,13 @@
     camera.up.set(0, 1, 0);
     camera.rotation.set(0.06, 0, 0, 'YXZ');
 
-    stairSpawnTimer = 0;
     buildStage2Scene();
-    spawnStairObstacle(); // 進入樓梯間立即投放首個掉落物
+    initStairFloorDistribution();
     syncTouchUI();
     stageBadgeEl.textContent = 'STAGE 2 / 5 ・ 摩天大樓迴轉樓梯';
     progressTextEl.textContent = '樓梯攀登：1F / 10F (0%)';
     progressFillEl.style.width = '0%';
-    showBanner('🏢 衝上 10 樓天台出口！', '沿著迴轉樓梯往上爬，小心高頻率滾下來的荒謬雜物！', 'amber');
+    showBanner('🏢 衝上 10 樓天台出口！', '沿著迴轉樓梯往上爬，小心每層滾落的荒謬雜物！', 'amber');
   }
 
   function updateStage2(dt) {
@@ -2246,14 +2312,11 @@
     } = STAIR_CONFIG;
     const spanZ = stairStartZ - stairEndZ;
 
-    if (stairObstacles.length < diff.maxStairObstacles) {
-      stairSpawnTimer += dt;
-      if (stairSpawnTimer >= diff.stairSpawnInterval) {
-        stairSpawnTimer = 0;
-        spawnStairObstacle();
-      }
-    } else {
-      stairSpawnTimer = 0;
+    // 統計目前各層樓梯（1..9）上的掉落物數量
+    const countByFloor = new Array(totalFloors).fill(0);
+    for (let i = 0; i < stairObstacles.length; i++) {
+      const f = stairObstacles[i].flight;
+      if (f >= 1 && f < totalFloors) countByFloor[f]++;
     }
 
     for (let i = stairObstacles.length - 1; i >= 0; i--) {
@@ -2275,11 +2338,30 @@
         ob.y = (ob.flight - 1) * floorHeight + progressDown * floorHeight;
 
         if (overshoot >= 0) {
-          if (ob.flight <= 1) {
+          const nextFlight = ob.flight - 1;
+          // 若已到 1F 或下一層已達該層隨機 0~2 個上限，或入口處有其他滾落物太近，則收進通道不堆積
+          let nextEntryBlocked = false;
+          if (nextFlight >= 1) {
+            const nextEntryZ = (nextFlight % 2 === 1) ? stairEndZ : stairStartZ;
+            for (let j = 0; j < stairObstacles.length; j++) {
+              if (j !== i && stairObstacles[j].flight === nextFlight && Math.abs(stairObstacles[j].z - nextEntryZ) < 5.2) {
+                nextEntryBlocked = true;
+                break;
+              }
+            }
+          }
+
+          if (
+            nextFlight < 1 ||
+            countByFloor[nextFlight] >= stairFloorManager.quotas[nextFlight] ||
+            nextEntryBlocked
+          ) {
+            countByFloor[ob.flight] = Math.max(0, countByFloor[ob.flight] - 1);
             stage2Group.remove(ob.mesh);
             stairObstacles.splice(i, 1);
             continue;
           }
+
           ob.mode = 'UTURN';
           ob.z = targetEndZ;
           ob.y = (ob.flight - 1) * floorHeight;
@@ -2300,7 +2382,9 @@
 
         if (ob.uAngle >= Math.PI) {
           const arcOvershoot = (ob.uAngle - Math.PI) * ob.uRadius;
+          countByFloor[ob.flight] = Math.max(0, countByFloor[ob.flight] - 1);
           ob.flight -= 1;
+          countByFloor[ob.flight]++;
           ob.mode = 'FLIGHT';
           const nextIsOdd = ob.flight % 2 === 1;
           ob.x = (nextIsOdd ? 1 : -1) * ob.uRadius;
@@ -2316,6 +2400,35 @@
       if (Math.hypot(dx, dy, dz) < ob.radius + 0.45) {
         triggerGameOver('你在樓梯間被滾下來的巨型雜物撞飛了！');
         return;
+      }
+    }
+
+    // 維持每層樓梯（1..9）隨機 0~2 個掉落物且彼此保持足夠間距
+    for (let f = 1; f < totalFloors; f++) {
+      stairFloorManager.rerollTimers[f] -= dt;
+      if (stairFloorManager.rerollTimers[f] <= 0) {
+        stairFloorManager.quotas[f] = Math.floor(Math.random() * 3); // 0, 1, 或 2
+        stairFloorManager.rerollTimers[f] = 4.5 + Math.random() * 3.5;
+      }
+
+      if (countByFloor[f] < stairFloorManager.quotas[f]) {
+        stairFloorManager.cooldowns[f] -= dt;
+        if (stairFloorManager.cooldowns[f] <= 0) {
+          const entryZ = (f % 2 === 1) ? stairEndZ : stairStartZ;
+          let tooClose = false;
+          for (let j = 0; j < stairObstacles.length; j++) {
+            const other = stairObstacles[j];
+            if (other.flight === f && Math.abs(other.z - entryZ) < 5.5) {
+              tooClose = true;
+              break;
+            }
+          }
+          if (!tooClose) {
+            spawnStairObstacleOnFloor(f, 0);
+            countByFloor[f]++;
+            stairFloorManager.cooldowns[f] = diff.stairSpawnInterval + Math.random() * 0.9;
+          }
+        }
       }
     }
 
@@ -2727,7 +2840,7 @@
     stage4Group.add(ambient);
 
     const floorMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(24, 280),
+      new THREE.PlaneGeometry(24, 320),
       new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.7 })
     );
     floorMesh.rotation.x = -Math.PI / 2;
@@ -2741,13 +2854,13 @@
       side: THREE.DoubleSide
     });
     [-11.8, 11.8].forEach((wx) => {
-      const w = new THREE.Mesh(new THREE.PlaneGeometry(280, 14), wallMat);
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(320, 14), wallMat);
       w.rotation.y = Math.PI / 2;
       w.position.set(wx, 7, -95);
       stage4Group.add(w);
     });
 
-    for (let z = 25; z >= -170; z -= 15) {
+    for (let z = 50; z >= -170; z -= 15) {
       const hoop = new THREE.Mesh(
         new THREE.TorusGeometry(9.5, 0.16, 10, 36),
         new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.45 })
@@ -2797,7 +2910,7 @@
     syncTouchUI();
     sharkBoxEl.style.display = 'block';
     sharkTextEl.textContent = `🦈 大白鯊距離：${sharkDistance.toFixed(1)} 公尺`;
-    sharkFillEl.style.width = `${Math.max(5, Math.min(100, (1 - sharkDistance / 32) * 100))}%`;
+    sharkFillEl.style.width = `${Math.max(5, Math.min(100, (1 - sharkDistance / 50) * 100))}%`;
     stageBadgeEl.textContent = 'STAGE 4 / 5 ・ 深水大白鯊追擊';
     progressTextEl.textContent = '深水逃生距離：0 / 176 公尺';
     progressFillEl.style.width = '0%';
@@ -2822,7 +2935,7 @@
     }
 
     sharkTextEl.textContent = `🦈 大白鯊距離：${sharkDistance.toFixed(1)} 公尺`;
-    sharkFillEl.style.width = `${Math.max(5, Math.min(100, (1 - sharkDistance / 32) * 100))}%`;
+    sharkFillEl.style.width = `${Math.max(5, Math.min(100, (1 - sharkDistance / 50) * 100))}%`;
 
     if (sharkDistance <= 2.2) {
       triggerGameOver('你游得太慢，被身後追上來的大白鯊一口吞掉了！');
@@ -3026,10 +3139,11 @@
 
     buildStage5Scene();
     syncTouchUI();
+    sharkBoxEl.style.display = 'none';
     stageBadgeEl.textContent = 'STAGE 5 / 5 ・ 巨魚腹中躲避章魚';
     progressTextEl.textContent = `章魚觸手躲避：0 / ${BELLY_CONFIG.totalWaves} 波`;
     progressFillEl.style.width = '0%';
-    showBanner('🐙 掉進巨魚肚子裡了！', '章魚攻勢加快！左右單格移動躲避紅點預警觸手，撐過 20 次！', 'red');
+    showBanner('🐙 掉進巨魚肚子裡了！', '左右單格移動躲避紅點預警觸手，撐過 20 次！', 'red');
   }
 
   function updateStage5(dt) {
@@ -3172,6 +3286,9 @@
     progressFillEl.style.width = '100%';
     showBanner('🤮 巨魚受不了把你吐出去了！', '衝破海面直飛萬米高空客機！', 'amber');
 
+    if (!colossalFishMesh) {
+      buildStage4Scene();
+    }
     stage4Group.visible = true;
     if (colossalFishMesh) {
       colossalFishMesh.group.position.set(0, 2, 0);
@@ -3423,7 +3540,11 @@
       }
 
       player.pos.x = Math.max(-ROAD_CONFIG.halfWidth, Math.min(ROAD_CONFIG.halfWidth, player.pos.x));
-      player.pos.z = Math.min(ROAD_CONFIG.startZ + 4, player.pos.z);
+      player.pos.z = Math.min(45.6, player.pos.z);
+
+      if (player.pos.z > 44.2 && Math.abs(player.pos.x) > 1.45) {
+        player.pos.z = 44.2;
+      }
 
       if (player.pos.z < -39.8 && Math.abs(player.pos.x) > 5.4) {
         player.pos.z = -39.8;
